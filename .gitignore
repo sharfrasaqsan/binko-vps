@@ -19,3 +19,5 @@ node_modules/
 .firebase/
 .next/
 *-debug.log
+
+docs/
