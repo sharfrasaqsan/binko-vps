@@ -10,6 +10,7 @@ import {
   hasFirebaseConfig,
 } from "@/lib/firebase";
 import { ChangePasswordCard } from "@/components/ChangePasswordCard";
+import { MyConnectionCard } from "@/components/MyConnectionCard";
 
 const BYTES_PER_GB = 1024 ** 3;
 const STALE_THRESHOLD_MS = 30 * 60 * 1000;
@@ -17,6 +18,7 @@ const STALE_THRESHOLD_MS = 30 * 60 * 1000;
 interface ClientRecord {
   name?: string;
   xuiName?: string;
+  v2rayUrl?: string;
   upload?: number;
   download?: number;
   limit?: number;
@@ -168,6 +170,8 @@ export default function DashboardPage() {
     updatedAtMs !== null &&
     nowMs - updatedAtMs > STALE_THRESHOLD_MS;
   const expiryInfo = formatExpiry(record?.expiry, nowMs);
+  const v2rayUrl =
+    typeof record?.v2rayUrl === "string" ? record.v2rayUrl.trim() : "";
 
   return (
     <main className="min-h-screen bg-zinc-50 px-4 py-6 dark:bg-zinc-950">
@@ -350,6 +354,10 @@ export default function DashboardPage() {
               </dl>
             </section>
           </>
+        )}
+
+        {docExists && !docLoading && !docError && v2rayUrl && (
+          <MyConnectionCard v2rayUrl={v2rayUrl} />
         )}
 
         {user && <ChangePasswordCard user={user} />}
