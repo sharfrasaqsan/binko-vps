@@ -37,7 +37,15 @@ Status: pending -> approved (owner) or rejected (owner) -> processing -> complet
 
 ## Alerts (VPS, every minute, separate systemd timer)
 
-For pending orders without `notifiedAt`: send a Telegram message with name, email, plan, months, devices, amount, and the slip file fetched through a signed URL. Set `notifiedAt` only after Telegram succeeds.
+For pending orders without `notifiedAt`: send a Telegram message with name, email, plan, months, devices, amount, the slip file fetched through a signed URL, and inline **Approve** / **Reject** buttons (identifying the order by `uid` and `createdAt`). Set `notifiedAt` only after Telegram succeeds.
+
+## Approval bot (`sync/bot.mjs`, long-running systemd service)
+
+- Uses Telegram `getUpdates` long polling (no webhook or open port).
+- Only accepts button presses where both sender and chat match `TELEGRAM_CHAT_ID`; ignores everyone else.
+- Approve requires a second confirmation tap; Reject acts immediately.
+- Updates `orders/{uid}` only from `pending` (and only if `createdAt` matches) inside a Firestore transaction, then updates the message text and removes the buttons.
+- Supports `--dry-run`.
 
 ## Creating and renewing clients (same script)
 

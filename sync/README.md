@@ -175,3 +175,39 @@ node --env-file=.env provision.mjs --dry-run
    sudo systemctl enable --now binko-provision.timer
    sudo journalctl -u binko-provision.service -n 50 --no-pager
    ```
+
+## Telegram Approval Bot (`bot.mjs`, Long-Running Service)
+
+`bot.mjs` listens for Approve/Reject button taps on order alerts via Telegram long polling (no webhook or open port).
+
+Test dry run (makes no changes to Firestore or Telegram messages):
+
+```bash
+cd /opt/binko-sync
+node --env-file=.env bot.mjs --dry-run
+```
+
+1. Create `/etc/systemd/system/binko-bot.service`:
+
+   ```ini
+   [Unit]
+   Description=Binko Telegram order approval bot
+   After=network-online.target
+   Wants=network-online.target
+
+   [Service]
+   Type=simple
+   WorkingDirectory=/opt/binko-sync
+   EnvironmentFile=/opt/binko-sync/.env
+   ExecStart=/usr/bin/node /opt/binko-sync/bot.mjs
+   Restart=always
+   RestartSec=5
+   ```
+
+2. Enable and start the service:
+
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now binko-bot.service
+   sudo journalctl -u binko-bot.service -n 50 --no-pager
+   ```

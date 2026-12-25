@@ -3,6 +3,7 @@ import { v2 as cloudinary } from "cloudinary";
 import { cert, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { buildInitialKeyboard } from "./bot.mjs";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -58,11 +59,21 @@ async function fetchSlipFile(slipPublicId) {
   };
 }
 
-async function sendTelegramDocument(botToken, chatId, caption, slipFile, filename) {
+async function sendTelegramDocument(
+  botToken,
+  chatId,
+  caption,
+  slipFile,
+  filename,
+  replyMarkup
+) {
   const form = new FormData();
   form.append("chat_id", chatId);
   form.append("caption", caption);
   form.append("document", slipFile.blob, filename);
+  if (replyMarkup) {
+    form.append("reply_markup", JSON.stringify(replyMarkup));
+  }
 
   const res = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`, {
     method: "POST",
@@ -178,6 +189,8 @@ async function main() {
       ]);
 
       const caption = formatCaption({ uid, name, email, planId, months, devices, amount });
+      const createdAtMs = doc.get("createdAt")?.toMillis?.() ?? 0;
+      const replyMarkup = buildInitialKeyboard(uid, createdAtMs);
 
       if (DRY_RUN) {
         console.log(
@@ -190,6 +203,7 @@ async function main() {
             devices,
             amount,
             slipPublicId,
+            replyMarkup,
             notifiedAt: "<serverTimestamp>",
           })
         );
@@ -201,7 +215,8 @@ async function main() {
           telegramChatId,
           caption,
           slipFile,
-          filename
+          filename,
+          replyMarkup
         );
         await doc.ref.set(
           {

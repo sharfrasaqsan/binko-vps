@@ -10,7 +10,9 @@
     "alerts:dry-run": "node alerts.mjs --dry-run",
     "provision": "node provision.mjs",
     "provision:dry-run": "node provision.mjs --dry-run",
-    "test": "node --test provision.test.mjs"
+    "bot": "node bot.mjs",
+    "bot:dry-run": "node bot.mjs --dry-run",
+    "test": "node --test provision.test.mjs bot.test.mjs"
   },
   "dependencies": {
     "cloudinary": "^2.12.1",
