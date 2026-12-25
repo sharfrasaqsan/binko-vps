@@ -132,6 +132,7 @@ export default function SignUpPage() {
     try {
       await current.reload();
       if (auth.currentUser?.emailVerified) {
+        await auth.currentUser.getIdToken(true);
         router.replace("/plans");
       } else {
         setNotice(

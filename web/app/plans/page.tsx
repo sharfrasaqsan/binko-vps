@@ -177,6 +177,16 @@ export default function PlansPage() {
         router.replace("/login");
         return;
       }
+      if (!nextUser.emailVerified) {
+        void nextUser.reload().then(async () => {
+          if (auth.currentUser?.emailVerified) {
+            await auth.currentUser.getIdToken(true);
+          }
+          setUser(auth.currentUser);
+          setAuthLoading(false);
+        });
+        return;
+      }
       setUser(nextUser);
       setAuthLoading(false);
     });
@@ -277,7 +287,7 @@ export default function PlansPage() {
 
     setSubmitting(true);
     try {
-      const idToken = await user.getIdToken();
+      const idToken = await user.getIdToken(true);
       const signRes = await fetch("/api/slips/sign", {
         method: "POST",
         headers: {
