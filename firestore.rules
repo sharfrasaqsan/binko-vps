@@ -1,9 +1,113 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: clients
+// Document ID: {uid} (matches Firebase Auth UID)
+// Access: Read-only (get) by owner; list and all writes denied (managed by backend script)
+//
+// Collection: plans
+// Document ID: {planId}
+// Access: Read-only by any authenticated user; all writes denied (managed by owner/admin)
+//
+// Collection: orders
+// Document ID: {uid} (matches Firebase Auth UID; one open order per user)
+// Fields:
+//   - uid: string (required, must equal document {uid})
+//   - planId: string (required, 1..128 chars, no '/', must exist in plans/{planId})
+//   - months: int (required, 1..3)
+//   - devices: int (required, 1 or 2)
+//   - slipPublicId: string (required, <= 512 chars, must match '^slips/' + uid + '/.+')
+//   - status: string (required, must be 'pending' on client create/update)
+//   - createdAt: timestamp (required)
+// Access:
+//   - get: owner only
+//   - list, delete: denied
+//   - create: owner with verified email, valid order payload
+//   - update: owner with verified email, only when existing status is 'completed' or 'rejected', valid order payload
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function isEmailVerified() {
+      return isAuthenticated() && request.auth.token.email_verified == true;
+    }
+
+    function hasExactFields(data, fields) {
+      return data.keys().hasOnly(fields) && data.keys().hasAll(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidOrder(data, uid) {
+      return hasExactFields(data, ['uid', 'planId', 'months', 'devices', 'slipPublicId', 'status', 'createdAt']) &&
+             data.uid is string &&
+             data.uid == uid &&
+             data.status == 'pending' &&
+             data.months is int &&
+             data.months >= 1 &&
+             data.months <= 3 &&
+             data.devices is int &&
+             (data.devices == 1 || data.devices == 2) &&
+             data.planId is string &&
+             data.planId.size() > 0 &&
+             data.planId.size() <= 128 &&
+             !data.planId.matches('.*/.*') &&
+             exists(/databases/$(database)/documents/plans/$(data.planId)) &&
+             data.slipPublicId is string &&
+             data.slipPublicId.size() <= 512 &&
+             data.slipPublicId.matches('^slips/' + uid + '/.+') &&
+             data.createdAt == request.time;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
     match /clients/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow list, write: if false;
+    }
+
+    match /plans/{planId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    match /orders/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create: if isOwner(uid) &&
+                       isEmailVerified() &&
+                       isValidOrder(request.resource.data, uid);
+      allow update: if isOwner(uid) &&
+                       isEmailVerified() &&
+                       resource.data.status in ['completed', 'rejected'] &&
+                       isValidOrder(request.resource.data, uid);
+      allow delete: if false;
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

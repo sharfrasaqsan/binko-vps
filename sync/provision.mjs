@@ -1,0 +1,563 @@
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
+
+export const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
+export const BYTES_PER_GB = 1024 ** 3;
+const REQUEST_TIMEOUT_MS = 15_000;
+
+function requireEnv(name, env = process.env) {
+  const value = env[name]?.trim();
+  if (!value) {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value;
+}
+
+function normalizeBasePath(rawPath) {
+  const trimmed = (rawPath ?? "").trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+}
+
+export function createXuiClient({
+  baseUrl,
+  basePath = "",
+  token,
+  fetchImpl = fetch,
+}) {
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const cleanPath = normalizeBasePath(basePath);
+
+  async function request(method, path, body) {
+    const url = `${cleanBase}${cleanPath}${path}`;
+    const res = await fetchImpl(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+
+    const json = await res.json().catch(() => null);
+    return { status: res.status, ok: res.ok, json };
+  }
+
+  return {
+    async getInbound(inboundId) {
+      const res = await request("GET", `/panel/api/inbounds/get/${inboundId}`);
+      if (!res.ok || !res.json?.success || !res.json?.obj) {
+        throw new Error(`Failed to fetch inbound ${inboundId}: HTTP ${res.status}`);
+      }
+      return res.json.obj;
+    },
+
+    async getClient(email) {
+      const res = await request(
+        "GET",
+        `/panel/api/clients/get/${encodeURIComponent(email)}`
+      );
+      if (res.status === 404 || (res.ok && res.json?.success === false)) {
+        return null;
+      }
+      if (!res.ok || !res.json?.success || !res.json?.obj) {
+        throw new Error(`Failed to fetch client ${email}: HTTP ${res.status}`);
+      }
+      return res.json.obj;
+    },
+
+    async addClient(client, inboundIds) {
+      const res = await request("POST", "/panel/api/clients/add", {
+        client,
+        inboundIds,
+      });
+      if (!res.ok || !res.json?.success) {
+        const msg = res.json?.msg || `HTTP ${res.status}`;
+        throw new Error(`Failed to add client ${client.email}: ${msg}`);
+      }
+      return res.json;
+    },
+
+    async updateClient(email, clientPayload) {
+      const res = await request(
+        "POST",
+        `/panel/api/clients/update/${encodeURIComponent(email)}`,
+        clientPayload
+      );
+      if (!res.ok || !res.json?.success) {
+        const msg = res.json?.msg || `HTTP ${res.status}`;
+        throw new Error(`Failed to update client ${email}: ${msg}`);
+      }
+      return res.json;
+    },
+
+    async resetClientTraffic(email) {
+      const res = await request(
+        "POST",
+        `/panel/api/clients/resetTraffic/${encodeURIComponent(email)}`
+      );
+      if (!res.ok || !res.json?.success) {
+        const msg = res.json?.msg || `HTTP ${res.status}`;
+        throw new Error(`Failed to reset traffic for ${email}: ${msg}`);
+      }
+      return res.json;
+    },
+
+    async getClientLinks(email) {
+      const res = await request(
+        "GET",
+        `/panel/api/clients/links/${encodeURIComponent(email)}`
+      );
+      if (!res.ok || !res.json?.success || !Array.isArray(res.json?.obj)) {
+        const msg = res.json?.msg || `HTTP ${res.status}`;
+        throw new Error(`Failed to fetch links for ${email}: ${msg}`);
+      }
+      return res.json.obj;
+    },
+  };
+}
+
+export function extractTemplateSettings(inbound) {
+  let settings = inbound?.settings;
+  if (typeof settings === "string") {
+    try {
+      settings = JSON.parse(settings);
+    } catch {
+      settings = null;
+    }
+  }
+  const firstClient = Array.isArray(settings?.clients)
+    ? settings.clients[0]
+    : null;
+
+  const template = {};
+  if (typeof firstClient?.flow === "string" && firstClient.flow) {
+    template.flow = firstClient.flow;
+  }
+  return template;
+}
+
+async function resolveDisplayName(auth, uid, existingName) {
+  if (typeof existingName === "string" && existingName.trim()) {
+    return existingName.trim();
+  }
+  try {
+    const userRecord = await auth.getUser(uid);
+    if (userRecord?.displayName?.trim()) {
+      return userRecord.displayName.trim();
+    }
+  } catch {
+    // ignore auth lookup failure
+  }
+  return null;
+}
+
+function serverTimestampOrNow(serverTimestampFn) {
+  return typeof serverTimestampFn === "function"
+    ? serverTimestampFn()
+    : FieldValue.serverTimestamp();
+}
+
+export async function processApprovedOrders({
+  db,
+  auth,
+  xui,
+  inboundId,
+  dryRun = false,
+  now = Date.now(),
+  serverTimestamp = () => FieldValue.serverTimestamp(),
+  log = console,
+}) {
+  const ordersSnap = await db
+    .collection("orders")
+    .where("status", "==", "approved")
+    .get();
+
+  let processed = 0;
+  let failed = 0;
+
+  for (const orderDoc of ordersSnap.docs) {
+    const uid = orderDoc.id;
+    const orderData = orderDoc.data();
+    const planId = orderData?.planId;
+    const months = orderData?.months;
+    const devices = orderData?.devices === 2 ? 2 : 1;
+
+    try {
+      if (
+        typeof planId !== "string" ||
+        !planId ||
+        typeof months !== "number" ||
+        months < 1 ||
+        months > 3
+      ) {
+        throw new Error("Invalid order planId or months");
+      }
+
+      const planSnap = await db.collection("plans").doc(planId).get();
+      if (!planSnap.exists) {
+        throw new Error(`Plan "${planId}" not found`);
+      }
+      const planData = planSnap.data();
+      const gb = planData?.gb;
+      const prices = planData?.prices;
+      const basePrice =
+        prices && typeof prices === "object" ? prices[String(months)] : undefined;
+      const extraDevicePrice =
+        typeof planData?.extraDevicePrice === "number" &&
+        Number.isFinite(planData.extraDevicePrice)
+          ? planData.extraDevicePrice
+          : 0;
+
+      if (typeof gb !== "number" || gb < 0) {
+        throw new Error(`Invalid gb on plan "${planId}"`);
+      }
+      if (typeof basePrice !== "number" || !Number.isFinite(basePrice)) {
+        throw new Error(`Missing price for plan "${planId}" (${months} months)`);
+      }
+
+      const amount = basePrice + (devices === 2 ? extraDevicePrice * months : 0);
+
+      const clientRef = db.collection("clients").doc(uid);
+      const clientSnap = await clientRef.get();
+      const clientData = clientSnap.exists ? clientSnap.data() : null;
+
+      const existingXuiName =
+        typeof clientData?.xuiName === "string" && clientData.xuiName.trim()
+          ? clientData.xuiName.trim()
+          : null;
+      const currentPaidUntil =
+        typeof clientData?.paidUntil === "number" ? clientData.paidUntil : null;
+      const currentPlanId =
+        typeof clientData?.planId === "string" ? clientData.planId : null;
+
+      // Different plan is only allowed after the current paid plan expires
+      if (
+        currentPaidUntil !== null &&
+        currentPaidUntil > now &&
+        currentPlanId &&
+        currentPlanId !== planId
+      ) {
+        const msg =
+          "Cannot switch to a different plan before the current plan expires.";
+        if (dryRun) {
+          log.log(`[dry-run] orders/${uid}: would fail (${msg})`);
+        } else {
+          await orderDoc.ref.set(
+            { status: "failed", error: msg },
+            { merge: true }
+          );
+        }
+        failed += 1;
+        continue;
+      }
+
+      const quotaBytes = gb * BYTES_PER_GB;
+      const isEarlySamePlanRenewal =
+        currentPaidUntil !== null &&
+        currentPaidUntil > now &&
+        currentPlanId === planId;
+
+      if (
+        isEarlySamePlanRenewal &&
+        typeof clientData?.devices === "number" &&
+        devices !== clientData.devices
+      ) {
+        const msg =
+          "Cannot change number of connections before the current plan expires.";
+        if (dryRun) {
+          log.log(`[dry-run] orders/${uid}: would fail (${msg})`);
+        } else {
+          await orderDoc.ref.set(
+            { status: "failed", error: msg },
+            { merge: true }
+          );
+        }
+        failed += 1;
+        continue;
+      }
+
+      const effectiveDevices =
+        isEarlySamePlanRenewal && typeof clientData?.devices === "number"
+          ? clientData.devices
+          : devices;
+
+      const newPaidUntil = isEarlySamePlanRenewal
+        ? currentPaidUntil + months * MONTH_MS
+        : now + months * MONTH_MS;
+
+      const shouldResetTraffic = !isEarlySamePlanRenewal;
+      const periodStart = isEarlySamePlanRenewal
+        ? typeof clientData?.periodStart === "number"
+          ? clientData.periodStart
+          : now
+        : now;
+      const lastResetPeriod = isEarlySamePlanRenewal
+        ? Math.floor((now - periodStart) / MONTH_MS)
+        : 0;
+
+      const targetXuiName = existingXuiName || `b-${uid.slice(0, 10)}`;
+
+      if (dryRun) {
+        log.log(
+          `[dry-run] orders/${uid}:`,
+          JSON.stringify({
+            action: existingXuiName ? "renew_or_apply" : "create_or_update",
+            xuiName: targetXuiName,
+            planId,
+            months,
+            devices: effectiveDevices,
+            amount,
+            quotaBytes,
+            paidUntil: newPaidUntil,
+            resetTraffic: shouldResetTraffic,
+          })
+        );
+        processed += 1;
+        continue;
+      }
+
+      // Claim order as processing in a transaction to prevent duplicate runs
+      const claimed = await db.runTransaction(async (tx) => {
+        const fresh = await tx.get(orderDoc.ref);
+        if (!fresh.exists || fresh.data()?.status !== "approved") {
+          return false;
+        }
+        tx.set(orderDoc.ref, { status: "processing" }, { merge: true });
+        return true;
+      });
+
+      if (!claimed) {
+        continue;
+      }
+
+      const existingRemote = await xui.getClient(targetXuiName);
+
+      if (!existingRemote) {
+        const inbound = await xui.getInbound(inboundId);
+        const template = extractTemplateSettings(inbound);
+        await xui.addClient(
+          {
+            ...template,
+            email: targetXuiName,
+            totalGB: quotaBytes,
+            expiryTime: newPaidUntil,
+            limitIp: effectiveDevices,
+            limitHwid: effectiveDevices,
+            tgId: 0,
+            enable: true,
+          },
+          [inboundId]
+        );
+      } else {
+        await xui.updateClient(targetXuiName, {
+          ...existingRemote,
+          email: targetXuiName,
+          totalGB: quotaBytes,
+          expiryTime: newPaidUntil,
+          limitIp: effectiveDevices,
+          limitHwid: effectiveDevices,
+          enable: true,
+        });
+        if (shouldResetTraffic) {
+          await xui.resetClientTraffic(targetXuiName);
+        }
+      }
+
+      let v2rayUrl =
+        typeof clientData?.v2rayUrl === "string" && clientData.v2rayUrl
+          ? clientData.v2rayUrl
+          : null;
+      if (!v2rayUrl) {
+        const links = await xui.getClientLinks(targetXuiName);
+        v2rayUrl = links[0] ?? null;
+      }
+
+      const displayName = await resolveDisplayName(auth, uid, clientData?.name);
+      const clientUpdate = {
+        xuiName: targetXuiName,
+        planId,
+        devices: effectiveDevices,
+        paidUntil: newPaidUntil,
+        limit: quotaBytes,
+        expiry: newPaidUntil,
+        periodStart,
+        lastResetPeriod,
+        ...(v2rayUrl ? { v2rayUrl } : {}),
+        ...(displayName ? { name: displayName } : {}),
+        ...(shouldResetTraffic ? { upload: 0, download: 0 } : {}),
+        updatedAt: serverTimestampOrNow(serverTimestamp),
+      };
+
+      await clientRef.set(clientUpdate, { merge: true });
+
+      const ts = serverTimestampOrNow(serverTimestamp);
+      await db.collection("orderHistory").add({
+        ...orderData,
+        uid,
+        amount,
+        status: "completed",
+        completedAt: ts,
+      });
+
+      await orderDoc.ref.set(
+        {
+          amount,
+          status: "completed",
+          completedAt: ts,
+        },
+        { merge: true }
+      );
+
+      log.log(`Provisioned orders/${uid} -> ${targetXuiName} (${planId}, ${months}m)`);
+      processed += 1;
+    } catch (err) {
+      failed += 1;
+      const message = err instanceof Error ? err.message : String(err);
+      log.error(`Failed orders/${uid}: ${message}`);
+      if (!dryRun) {
+        await orderDoc.ref
+          .set({ status: "failed", error: message }, { merge: true })
+          .catch(() => {});
+      }
+    }
+  }
+
+  return { processed, failed };
+}
+
+export async function processPeriodicResets({
+  db,
+  xui,
+  dryRun = false,
+  now = Date.now(),
+  serverTimestamp = () => FieldValue.serverTimestamp(),
+  log = console,
+}) {
+  const clientsSnap = await db.collection("clients").get();
+  let resetCount = 0;
+  let failed = 0;
+
+  for (const clientDoc of clientsSnap.docs) {
+    const data = clientDoc.data();
+    const xuiName = data?.xuiName;
+    const paidUntil = data?.paidUntil;
+    const periodStart = data?.periodStart;
+
+    // Only reset clients created or renewed through an order (have paidUntil & periodStart)
+    if (
+      typeof xuiName !== "string" ||
+      !xuiName.trim() ||
+      typeof paidUntil !== "number" ||
+      typeof periodStart !== "number" ||
+      paidUntil <= now
+    ) {
+      continue;
+    }
+
+    const currentPeriod = Math.floor((now - periodStart) / MONTH_MS);
+    const lastResetPeriod =
+      typeof data?.lastResetPeriod === "number" ? data.lastResetPeriod : 0;
+
+    if (currentPeriod <= lastResetPeriod) {
+      continue;
+    }
+
+    try {
+      if (dryRun) {
+        log.log(
+          `[dry-run] resetTraffic clients/${clientDoc.id} (${xuiName}) period=${currentPeriod}`
+        );
+      } else {
+        await xui.resetClientTraffic(xuiName.trim());
+        await clientDoc.ref.set(
+          {
+            lastResetPeriod: currentPeriod,
+            upload: 0,
+            download: 0,
+            updatedAt: serverTimestampOrNow(serverTimestamp),
+          },
+          { merge: true }
+        );
+        log.log(
+          `Reset 30-day traffic for clients/${clientDoc.id} (${xuiName}) period=${currentPeriod}`
+        );
+      }
+      resetCount += 1;
+    } catch (err) {
+      failed += 1;
+      const message = err instanceof Error ? err.message : String(err);
+      log.error(`Failed 30-day reset for clients/${clientDoc.id}: ${message}`);
+    }
+  }
+
+  return { resetCount, failed };
+}
+
+function initFirebase(credentialsPath) {
+  const serviceAccount = JSON.parse(readFileSync(credentialsPath, "utf8"));
+  const app =
+    getApps().length > 0
+      ? getApps()[0]
+      : initializeApp({ credential: cert(serviceAccount) });
+  return {
+    auth: getAuth(app),
+    db: getFirestore(app),
+  };
+}
+
+async function main() {
+  const dryRun = process.argv.includes("--dry-run");
+  const baseUrl = requireEnv("XUI_BASE_URL");
+  const basePath = process.env.XUI_BASE_PATH ?? "";
+  const token = requireEnv("XUI_TOKEN");
+  const inboundIdRaw = requireEnv("XUI_INBOUND_ID");
+  const inboundId = Number(inboundIdRaw);
+  if (!Number.isInteger(inboundId) || inboundId <= 0) {
+    throw new Error(`Invalid XUI_INBOUND_ID: ${inboundIdRaw}`);
+  }
+  const credentialsPath = requireEnv("GOOGLE_APPLICATION_CREDENTIALS");
+
+  const { auth, db } = initFirebase(credentialsPath);
+  const xui = createXuiClient({ baseUrl, basePath, token });
+
+  const orderResult = await processApprovedOrders({
+    db,
+    auth,
+    xui,
+    inboundId,
+    dryRun,
+  });
+
+  const resetResult = await processPeriodicResets({
+    db,
+    xui,
+    dryRun,
+  });
+
+  console.log(
+    `Done. orders=${orderResult.processed} resets=${resetResult.resetCount} failed=${
+      orderResult.failed + resetResult.failed
+    }${dryRun ? " (dry-run)" : ""}`
+  );
+
+  if (orderResult.failed + resetResult.failed > 0) {
+    process.exitCode = 1;
+  }
+}
+
+const isEntrypoint =
+  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isEntrypoint) {
+  main().catch((err) => {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`Fatal error: ${message}`);
+    process.exit(1);
+  });
+}

@@ -1,0 +1,537 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  BYTES_PER_GB,
+  MONTH_MS,
+  createXuiClient,
+  processApprovedOrders,
+  processPeriodicResets,
+} from "./provision.mjs";
+
+function createInMemoryFirestore(initial = {}) {
+  const collections = new Map();
+  let autoId = 1;
+
+  for (const [colName, docs] of Object.entries(initial)) {
+    const map = new Map();
+    for (const [id, data] of Object.entries(docs)) {
+      map.set(id, structuredClone(data));
+    }
+    collections.set(colName, map);
+  }
+
+  function ensureCol(name) {
+    if (!collections.has(name)) collections.set(name, new Map());
+    return collections.get(name);
+  }
+
+  function makeDocRef(colName, id) {
+    return {
+      id,
+      async get() {
+        const map = ensureCol(colName);
+        const exists = map.has(id);
+        const data = exists ? structuredClone(map.get(id)) : undefined;
+        return {
+          id,
+          exists,
+          data: () => (exists ? structuredClone(data) : undefined),
+          get: (field) => (exists ? data[field] : undefined),
+        };
+      },
+      async set(data, options = {}) {
+        const map = ensureCol(colName);
+        const prev = options.merge && map.has(id) ? map.get(id) : {};
+        map.set(id, { ...prev, ...structuredClone(data) });
+      },
+    };
+  }
+
+  return {
+    _dump(colName) {
+      return Object.fromEntries(ensureCol(colName).entries());
+    },
+    collection(name) {
+      return {
+        doc: (id) => makeDocRef(name, id),
+        async add(data) {
+          const id = `hist-${autoId++}`;
+          ensureCol(name).set(id, structuredClone(data));
+          return makeDocRef(name, id);
+        },
+        async get() {
+          const map = ensureCol(name);
+          const docs = [...map.entries()].map(([id, data]) => ({
+            id,
+            exists: true,
+            ref: makeDocRef(name, id),
+            data: () => structuredClone(data),
+          }));
+          return { docs };
+        },
+        where(field, op, value) {
+          return {
+            async get() {
+              const map = ensureCol(name);
+              const docs = [...map.entries()]
+                .filter(([, data]) => op === "==" && data[field] === value)
+                .map(([id, data]) => ({
+                  id,
+                  exists: true,
+                  ref: makeDocRef(name, id),
+                  data: () => structuredClone(data),
+                }));
+              return { docs };
+            },
+          };
+        },
+      };
+    },
+    async runTransaction(fn) {
+      const tx = {
+        async get(ref) {
+          return ref.get();
+        },
+        set(ref, data, options) {
+          ref.set(data, options);
+        },
+      };
+      return fn(tx);
+    },
+  };
+}
+
+function createMockPanel({
+  inboundFlow = "xtls-rprx-vision",
+  existingClients = {},
+  links = {},
+} = {}) {
+  const calls = [];
+  const clients = structuredClone(existingClients);
+
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(url);
+    const path = u.pathname;
+    const method = init.method || "GET";
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    calls.push({ method, path, body });
+
+    if (method === "GET" && path.startsWith("/panel/api/inbounds/get/")) {
+      return new Response(
+        JSON.stringify({
+          success: true,
+          obj: {
+            id: 1,
+            settings: JSON.stringify({
+              clients: [
+                {
+                  email: "template-user",
+                  flow: inboundFlow,
+                  limitIp: 2,
+                  limitHwid: 0,
+                },
+              ],
+            }),
+          },
+        }),
+        { status: 200 }
+      );
+    }
+
+    if (method === "GET" && path.startsWith("/panel/api/clients/get/")) {
+      const email = decodeURIComponent(path.split("/").pop());
+      if (!clients[email]) {
+        return new Response(JSON.stringify({ success: false, msg: "not found" }), {
+          status: 404,
+        });
+      }
+      return new Response(
+        JSON.stringify({ success: true, obj: clients[email] }),
+        { status: 200 }
+      );
+    }
+
+    if (method === "POST" && path === "/panel/api/clients/add") {
+      clients[body.client.email] = { ...body.client };
+      links[body.client.email] = [
+        `vless://mock-uuid@example.com:443?flow=${body.client.flow || ""}#${body.client.email}`,
+      ];
+      return new Response(JSON.stringify({ success: true, msg: "Client added" }), {
+        status: 200,
+      });
+    }
+
+    if (method === "POST" && path.startsWith("/panel/api/clients/update/")) {
+      const email = decodeURIComponent(path.split("/").pop());
+      clients[email] = { ...body };
+      return new Response(JSON.stringify({ success: true, msg: "Client updated" }), {
+        status: 200,
+      });
+    }
+
+    if (method === "POST" && path.startsWith("/panel/api/clients/resetTraffic/")) {
+      const email = decodeURIComponent(path.split("/").pop());
+      if (clients[email]) {
+        clients[email].up = 0;
+        clients[email].down = 0;
+      }
+      return new Response(JSON.stringify({ success: true, msg: "Reset" }), {
+        status: 200,
+      });
+    }
+
+    if (method === "GET" && path.startsWith("/panel/api/clients/links/")) {
+      const email = decodeURIComponent(path.split("/").pop());
+      return new Response(
+        JSON.stringify({ success: true, obj: links[email] || [] }),
+        { status: 200 }
+      );
+    }
+
+    return new Response(JSON.stringify({ success: false, msg: "Unhandled" }), {
+      status: 404,
+    });
+  };
+
+  return {
+    calls,
+    clients,
+    xui: createXuiClient({
+      baseUrl: "https://panel.mock",
+      token: "test-token",
+      fetchImpl,
+    }),
+  };
+}
+
+const silentLog = { log: () => {}, error: () => {} };
+
+describe("provision.mjs", () => {
+  it("provisions a new user, copies flow (not limitIp/limitHwid) from inbound, sets devices, and is safe to run twice", async () => {
+    const now = 1_700_000_000_000;
+    const uid = "abcdefghij123456";
+    const db = createInMemoryFirestore({
+      plans: {
+        p150: {
+          gb: 150,
+          prices: { 1: 250, 2: 450, 3: 600 },
+          extraDevicePrice: 100,
+        },
+      },
+      orders: {
+        [uid]: {
+          uid,
+          planId: "p150",
+          months: 2,
+          devices: 2,
+          slipPublicId: `slips/${uid}/s1`,
+          status: "approved",
+        },
+      },
+    });
+    const auth = {
+      async getUser() {
+        return { displayName: "Alice" };
+      },
+    };
+    const panel = createMockPanel({ inboundFlow: "xtls-rprx-vision" });
+
+    const res1 = await processApprovedOrders({
+      db,
+      auth,
+      xui: panel.xui,
+      inboundId: 1,
+      now,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(res1.processed, 1);
+    assert.equal(res1.failed, 0);
+
+    const expectedXuiName = "b-abcdefghij";
+    assert.equal(panel.clients[expectedXuiName].flow, "xtls-rprx-vision");
+    assert.equal(panel.clients[expectedXuiName].limitIp, 2);
+    assert.equal(panel.clients[expectedXuiName].limitHwid, 2);
+    assert.equal(panel.clients[expectedXuiName].totalGB, 150 * BYTES_PER_GB);
+    assert.equal(panel.clients[expectedXuiName].expiryTime, now + 2 * MONTH_MS);
+
+    const clientsDump = db._dump("clients");
+    assert.equal(clientsDump[uid].xuiName, expectedXuiName);
+    assert.equal(clientsDump[uid].name, "Alice");
+    assert.equal(clientsDump[uid].devices, 2);
+    assert.match(clientsDump[uid].v2rayUrl, /^vless:\/\//);
+    assert.equal(clientsDump[uid].paidUntil, now + 2 * MONTH_MS);
+
+    assert.equal(db._dump("orders")[uid].status, "completed");
+    assert.equal(db._dump("orders")[uid].amount, 650);
+    assert.equal(Object.keys(db._dump("orderHistory")).length, 1);
+
+    // Run a second time: no new calls or writes
+    const callsBefore = panel.calls.length;
+    const res2 = await processApprovedOrders({
+      db,
+      auth,
+      xui: panel.xui,
+      inboundId: 1,
+      now: now + 5000,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+    assert.equal(res2.processed, 0);
+    assert.equal(panel.calls.length, callsBefore);
+  });
+
+  it("extends paidUntil on same-plan early renewal without resetting current period usage", async () => {
+    const now = 1_700_000_000_000;
+    const oldPaidUntil = now + 10 * 24 * 60 * 60 * 1000;
+    const uid = "user-early-1";
+    const db = createInMemoryFirestore({
+      plans: { p150: { gb: 150, prices: { 1: 250 } } },
+      clients: {
+        [uid]: {
+          name: "Bob",
+          xuiName: "b-user-early",
+          v2rayUrl: "vless://existing-link",
+          planId: "p150",
+          paidUntil: oldPaidUntil,
+          periodStart: now - 20 * 24 * 60 * 60 * 1000,
+          lastResetPeriod: 0,
+        },
+      },
+      orders: {
+        [uid]: {
+          uid,
+          planId: "p150",
+          months: 1,
+          slipPublicId: `slips/${uid}/s1`,
+          status: "approved",
+        },
+      },
+    });
+    const panel = createMockPanel({
+      existingClients: {
+        "b-user-early": {
+          email: "b-user-early",
+          flow: "xtls-rprx-vision",
+          totalGB: 150 * BYTES_PER_GB,
+          expiryTime: oldPaidUntil,
+          up: 1000,
+          down: 2000,
+        },
+      },
+    });
+
+    const res = await processApprovedOrders({
+      db,
+      auth: { async getUser() { return {}; } },
+      xui: panel.xui,
+      inboundId: 1,
+      now,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(res.processed, 1);
+    assert.equal(panel.clients["b-user-early"].expiryTime, oldPaidUntil + MONTH_MS);
+    assert.equal(panel.clients["b-user-early"].up, 1000);
+    assert.equal(
+      panel.calls.some((c) => c.path.includes("resetTraffic")),
+      false
+    );
+    assert.equal(db._dump("clients")[uid].v2rayUrl, "vless://existing-link");
+  });
+
+  it("treats an old order without devices as 1 and blocks changing connections on early same-plan renewal", async () => {
+    const now = 1_700_000_000_000;
+    const uidOld = "old-order-user";
+    const uidSwitch = "early-switch-dev";
+    const db = createInMemoryFirestore({
+      plans: {
+        p150: { gb: 150, prices: { 1: 250 }, extraDevicePrice: 100 },
+      },
+      clients: {
+        [uidSwitch]: {
+          xuiName: "b-early-swit",
+          planId: "p150",
+          devices: 1,
+          paidUntil: now + 5 * 24 * 60 * 60 * 1000,
+        },
+      },
+      orders: {
+        [uidOld]: {
+          uid: uidOld,
+          planId: "p150",
+          months: 1,
+          slipPublicId: `slips/${uidOld}/s1`,
+          status: "approved",
+        },
+        [uidSwitch]: {
+          uid: uidSwitch,
+          planId: "p150",
+          months: 1,
+          devices: 2,
+          slipPublicId: `slips/${uidSwitch}/s1`,
+          status: "approved",
+        },
+      },
+    });
+    const panel = createMockPanel();
+
+    const res = await processApprovedOrders({
+      db,
+      auth: { async getUser() { return {}; } },
+      xui: panel.xui,
+      inboundId: 1,
+      now,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(res.processed, 1);
+    assert.equal(res.failed, 1);
+    assert.equal(panel.clients["b-old-order-"].limitIp, 1);
+    assert.equal(panel.clients["b-old-order-"].limitHwid, 1);
+    assert.equal(db._dump("clients")[uidOld].devices, 1);
+    assert.equal(db._dump("orders")[uidSwitch].status, "failed");
+  });
+
+  it("blocks switching to a different plan before the current plan expires", async () => {
+    const now = 1_700_000_000_000;
+    const uid = "user-switch";
+    const db = createInMemoryFirestore({
+      plans: { p500: { gb: 500, prices: { 1: 500 } } },
+      clients: {
+        [uid]: {
+          xuiName: "b-user-switc",
+          planId: "p150",
+          paidUntil: now + 5 * 24 * 60 * 60 * 1000,
+        },
+      },
+      orders: {
+        [uid]: {
+          uid,
+          planId: "p500",
+          months: 1,
+          slipPublicId: `slips/${uid}/s1`,
+          status: "approved",
+        },
+      },
+    });
+    const panel = createMockPanel();
+
+    const res = await processApprovedOrders({
+      db,
+      auth: { async getUser() { return {}; } },
+      xui: panel.xui,
+      inboundId: 1,
+      now,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(res.failed, 1);
+    assert.equal(panel.calls.length, 0);
+    assert.equal(db._dump("orders")[uid].status, "failed");
+  });
+
+  it("never touches v1 clients without paidUntil, and resets paid clients once per 30-day period", async () => {
+    const now = 1_700_000_000_000;
+    const db = createInMemoryFirestore({
+      clients: {
+        v1user: {
+          name: "Legacy",
+          xuiName: "legacy-1",
+          upload: 500,
+          download: 500,
+        },
+        paiduser: {
+          name: "Paid",
+          xuiName: "b-paiduser12",
+          planId: "p150",
+          paidUntil: now + 40 * 24 * 60 * 60 * 1000,
+          periodStart: now - (MONTH_MS + 1000),
+          lastResetPeriod: 0,
+        },
+      },
+    });
+    const panel = createMockPanel({
+      existingClients: {
+        "legacy-1": { email: "legacy-1", up: 500, down: 500 },
+        "b-paiduser12": { email: "b-paiduser12", up: 999, down: 999 },
+      },
+    });
+
+    const r1 = await processPeriodicResets({
+      db,
+      xui: panel.xui,
+      now,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+    assert.equal(r1.resetCount, 1);
+    assert.equal(panel.clients["legacy-1"].up, 500);
+    assert.equal(panel.clients["b-paiduser12"].up, 0);
+    assert.equal(db._dump("clients").paiduser.lastResetPeriod, 1);
+
+    // Running again in the same 30-day period does not reset again
+    const callsBefore = panel.calls.length;
+    const r2 = await processPeriodicResets({
+      db,
+      xui: panel.xui,
+      now: now + 60_000,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+    assert.equal(r2.resetCount, 0);
+    assert.equal(panel.calls.length, callsBefore);
+  });
+
+  it("--dry-run makes zero changes to 3X-UI or Firestore", async () => {
+    const now = 1_700_000_000_000;
+    const uid = "dry-user";
+    const db = createInMemoryFirestore({
+      plans: { p150: { gb: 150, prices: { 1: 250 } } },
+      orders: {
+        [uid]: {
+          uid,
+          planId: "p150",
+          months: 1,
+          slipPublicId: `slips/${uid}/s1`,
+          status: "approved",
+        },
+      },
+      clients: {
+        paiduser: {
+          xuiName: "b-paiduser12",
+          paidUntil: now + MONTH_MS,
+          periodStart: now - (MONTH_MS + 1000),
+          lastResetPeriod: 0,
+        },
+      },
+    });
+    const panel = createMockPanel();
+
+    await processApprovedOrders({
+      db,
+      auth: { async getUser() { return {}; } },
+      xui: panel.xui,
+      inboundId: 1,
+      dryRun: true,
+      now,
+      log: silentLog,
+    });
+    await processPeriodicResets({
+      db,
+      xui: panel.xui,
+      dryRun: true,
+      now,
+      log: silentLog,
+    });
+
+    assert.equal(panel.calls.length, 0);
+    assert.equal(db._dump("orders")[uid].status, "approved");
+    assert.equal(Object.keys(db._dump("orderHistory")).length, 0);
+    assert.equal(db._dump("clients").paiduser.lastResetPeriod, 0);
+  });
+});

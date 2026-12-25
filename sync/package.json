@@ -5,9 +5,15 @@
   "type": "module",
   "scripts": {
     "start": "node index.mjs",
-    "dry-run": "node index.mjs --dry-run"
+    "dry-run": "node index.mjs --dry-run",
+    "alerts": "node alerts.mjs",
+    "alerts:dry-run": "node alerts.mjs --dry-run",
+    "provision": "node provision.mjs",
+    "provision:dry-run": "node provision.mjs --dry-run",
+    "test": "node --test provision.test.mjs"
   },
   "dependencies": {
+    "cloudinary": "^2.12.1",
     "firebase-admin": "^13.0.0"
   }
 }

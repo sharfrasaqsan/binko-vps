@@ -125,3 +125,53 @@ node --env-file=.env index.mjs --dry-run
    systemctl list-timers binko-sync.timer
    sudo journalctl -u binko-sync.service -n 50 --no-pager
    ```
+
+## Client Provisioning & 30-Day Resets (`provision.mjs`, 1-Minute Timer)
+
+`provision.mjs` processes `approved` orders (creating or renewing 3X-UI clients, saving `clients/{uid}`, copying completed orders to `orderHistory`) and resets 30-day usage only for clients created/renewed through an order.
+
+Test dry run (makes no changes to 3X-UI or Firestore):
+
+```bash
+cd /opt/binko-sync
+node --env-file=.env provision.mjs --dry-run
+```
+
+1. Create `/etc/systemd/system/binko-provision.service`:
+
+   ```ini
+   [Unit]
+   Description=Binko client provisioning and 30-day quota resets
+   After=network-online.target
+   Wants=network-online.target
+
+   [Service]
+   Type=oneshot
+   WorkingDirectory=/opt/binko-sync
+   EnvironmentFile=/opt/binko-sync/.env
+   ExecStart=/usr/bin/node /opt/binko-sync/provision.mjs
+   ```
+
+2. Create `/etc/systemd/system/binko-provision.timer`:
+
+   ```ini
+   [Unit]
+   Description=Run Binko provisioning every 1 minute
+
+   [Timer]
+   OnBootSec=1min
+   OnUnitActiveSec=1min
+   AccuracySec=15s
+   Persistent=true
+
+   [Install]
+   WantedBy=timers.target
+   ```
+
+3. Enable and start the timer:
+
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now binko-provision.timer
+   sudo journalctl -u binko-provision.service -n 50 --no-pager
+   ```

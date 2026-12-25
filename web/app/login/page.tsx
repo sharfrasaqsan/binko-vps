@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   onAuthStateChanged,
@@ -221,7 +222,7 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-4 text-center">
+        <div className="mt-4 flex flex-col items-center gap-2 text-center">
           <button
             type="button"
             onClick={() => {
@@ -233,6 +234,15 @@ export default function LoginPage() {
           >
             {resetMode ? "Back to sign in" : "Forgot password?"}
           </button>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            New to Binko?{" "}
+            <Link
+              href="/signup"
+              className="font-medium text-zinc-900 hover:underline dark:text-zinc-100"
+            >
+              Create an account
+            </Link>
+          </p>
         </div>
       </div>
     </main>
