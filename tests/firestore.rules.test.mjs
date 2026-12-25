@@ -366,5 +366,96 @@ describe("Firestore security rules", () => {
         setDoc(doc(unauthDb, "orders", "alice"), validOrderData("alice"))
       );
     });
+
+    it("prevents normal users from approving an order via updateDoc", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(
+          doc(context.firestore(), "orders", "alice"),
+          validOrderData("alice", { status: "pending" })
+        );
+      });
+
+      const aliceDb = testEnv
+        .authenticatedContext("alice", { email_verified: true })
+        .firestore();
+
+      await assertFails(
+        updateDoc(doc(aliceDb, "orders", "alice"), { status: "approved" })
+      );
+    });
+  });
+
+  describe("admin access (admin == true claim)", () => {
+    it("allows admin to read and list orders and orderHistory, and denies normal users", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), "orderHistory", "hist-1"), {
+          uid: "bob",
+          planId: "p150",
+          months: 1,
+          devices: 1,
+          amount: 250,
+          status: "completed",
+        });
+      });
+
+      const normalDb = testEnv
+        .authenticatedContext("alice", { email_verified: true })
+        .firestore();
+      await assertFails(getDocs(collection(normalDb, "orders")));
+      await assertFails(getDoc(doc(normalDb, "orderHistory", "hist-1")));
+      await assertFails(getDocs(collection(normalDb, "orderHistory")));
+
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+      const ordersSnap = await assertSucceeds(getDocs(collection(adminDb, "orders")));
+      assert.equal(ordersSnap.size, 1);
+      const histDoc = await assertSucceeds(
+        getDoc(doc(adminDb, "orderHistory", "hist-1"))
+      );
+      assert.equal(histDoc.exists(), true);
+      const histList = await assertSucceeds(
+        getDocs(collection(adminDb, "orderHistory"))
+      );
+      assert.equal(histList.size, 1);
+      await assertFails(
+        setDoc(doc(adminDb, "orderHistory", "hist-2"), { status: "completed" })
+      );
+    });
+
+    it("allows admin to change only status from pending to approved or rejected", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+
+      // Cannot change other fields along with status
+      await assertFails(
+        updateDoc(doc(adminDb, "orders", "bob"), {
+          status: "approved",
+          amount: 1,
+        })
+      );
+
+      // Can approve pending order
+      await assertSucceeds(
+        updateDoc(doc(adminDb, "orders", "bob"), { status: "approved" })
+      );
+
+      // Cannot change status once no longer pending
+      await assertFails(
+        updateDoc(doc(adminDb, "orders", "bob"), { status: "rejected" })
+      );
+
+      // Seed another pending order and reject it
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(
+          doc(context.firestore(), "orders", "alice"),
+          validOrderData("alice", { status: "pending" })
+        );
+      });
+      await assertSucceeds(
+        updateDoc(doc(adminDb, "orders", "alice"), { status: "rejected" })
+      );
+    });
   });
 });

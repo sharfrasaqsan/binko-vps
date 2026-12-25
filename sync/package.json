@@ -12,6 +12,7 @@
     "provision:dry-run": "node provision.mjs --dry-run",
     "bot": "node bot.mjs",
     "bot:dry-run": "node bot.mjs --dry-run",
+    "set-admin": "node set-admin.mjs",
     "test": "node --test provision.test.mjs bot.test.mjs"
   },
   "dependencies": {

@@ -26,8 +26,8 @@ Status: pending -> approved (owner) or rejected (owner) -> processing -> complet
 
 - Keep the version 1 `clients` rules unchanged.
 - `plans`: signed-in users can read, nobody can write.
-- `orders/{uid}`: the user can read their own. Create only if email is verified, the ID matches, only the allowed fields exist, status is `pending`, the plan exists, months is 1-3, devices is 1 or 2, and `slipPublicId` starts with `slips/{uid}/`. Update only under the same checks and only when the old status is `completed` or `rejected`.
-- Emulator tests must prove a user cannot approve an order, set `amount` or `xuiName`, or read another user's order.
+- `orders/{uid}`: the user can read their own. Create only if email is verified, the ID matches, only the allowed fields exist, status is `pending`, the plan exists, months is 1-3, devices is 1 or 2, and `slipPublicId` starts with `slips/{uid}/`. Update only under the same checks and only when the old status is `completed` or `rejected`. Admins (`request.auth.token.admin == true`) can read/list `orders` and `orderHistory`, and update `orders/{uid}` changing only `status` from `pending` to `approved` or `rejected`.
+- Emulator tests must prove a user cannot approve an order, set `amount` or `xuiName`, list orders, or read another user's order.
 
 ## Slips (Cloudinary)
 
@@ -62,6 +62,7 @@ For pending orders without `notifiedAt`: send a Telegram message with name, emai
 
 - `/signup` (name, email, password, email verification).
 - `/plans`: plan, duration, connections (1 or 2), bank details from env, slip upload.
+- `/admin`: admin-only (`request.auth.token.admin == true`, set via `sync/set-admin.mjs` on the VPS) order management page showing pending orders (name, email, plan, months, connections, amount, short-lived signed slip URL via server route) with confirmation before approving/rejecting, plus order history.
 - Dashboard: order status, rejected message, renew button, no-plan state.
 
 ## Build order (stop after each step)

@@ -196,8 +196,8 @@ async function main() {
         console.log(
           `[dry-run] orders/${uid}:`,
           JSON.stringify({
-            name,
-            email,
+            customerName: name,
+            customerEmail: email,
             planId,
             months,
             devices,
@@ -220,6 +220,8 @@ async function main() {
         );
         await doc.ref.set(
           {
+            customerName: name,
+            customerEmail: email,
             amount,
             notifiedAt: FieldValue.serverTimestamp(),
           },
