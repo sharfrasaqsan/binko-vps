@@ -93,15 +93,13 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
   }
 
   return (
-    <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+    <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-foreground">
             Account security
           </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            {user.email}
-          </p>
+          <p className="truncate text-xs text-muted">{user.email}</p>
         </div>
         <button
           type="button"
@@ -110,7 +108,7 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
             setError(null);
             setSuccess(null);
           }}
-          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          className="shrink-0 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle"
         >
           {open ? "Close" : "Change password"}
         </button>
@@ -119,7 +117,7 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
       {success && (
         <div
           role="status"
-          className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300"
+          className="mt-4 rounded-xl bg-teal-soft px-3.5 py-2.5 text-sm text-teal-text"
         >
           {success}
         </div>
@@ -130,7 +128,7 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
+              className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger-text"
             >
               {error}
             </div>
@@ -140,7 +138,7 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
             <div>
               <label
                 htmlFor="current-password"
-                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                className="block text-xs font-medium text-muted"
               >
                 Current password
               </label>
@@ -151,7 +149,7 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
                 autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:focus:border-zinc-400"
+                className="mt-1 block w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none"
               />
             </div>
           )}
@@ -159,7 +157,7 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
           <div>
             <label
               htmlFor="new-password"
-              className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+              className="block text-xs font-medium text-muted"
             >
               New password
             </label>
@@ -171,14 +169,14 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
               autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:focus:border-zinc-400"
+              className="mt-1 block w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none"
             />
           </div>
 
           <div>
             <label
               htmlFor="confirm-password"
-              className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+              className="block text-xs font-medium text-muted"
             >
               Confirm new password
             </label>
@@ -190,14 +188,14 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:focus:border-zinc-400"
+              className="mt-1 block w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+            className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting
               ? "Updating..."

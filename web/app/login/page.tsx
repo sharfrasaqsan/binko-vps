@@ -10,6 +10,7 @@ import {
 } from "firebase/auth";
 import { FirebaseError } from "firebase/app";
 import { getFirebaseAuth, hasFirebaseConfig } from "@/lib/firebase";
+import { BinkoLogo } from "@/components/BinkoLogo";
 
 function getAuthErrorMessage(err: unknown): string {
   if (err instanceof FirebaseError) {
@@ -101,7 +102,6 @@ export default function LoginPage() {
       ) {
         setError("Too many requests. Please wait a moment and try again.");
       } else {
-        // Avoid leaking whether an email exists; show generic confirmation or error
         setNotice(
           "If an account exists for that email, a reset link has been sent."
         );
@@ -113,8 +113,8 @@ export default function LoginPage() {
 
   if (!configured) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 dark:bg-zinc-950">
-        <div className="w-full max-w-sm rounded-2xl border border-amber-200 bg-white p-6 text-sm text-amber-900 shadow-sm dark:border-amber-900/50 dark:bg-zinc-900 dark:text-amber-200">
+      <main className="flex min-h-screen items-center justify-center bg-background px-4">
+        <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-6 text-sm text-amber-text shadow-sm">
           Firebase client configuration is missing. Set the{" "}
           <code className="font-mono">NEXT_PUBLIC_FIREBASE_*</code> variables in{" "}
           <code className="font-mono">.env.local</code>.
@@ -125,30 +125,31 @@ export default function LoginPage() {
 
   if (checkingAuth) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 dark:bg-zinc-950">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900 dark:border-zinc-700 dark:border-t-zinc-100" />
+      <main className="flex min-h-screen items-center justify-center bg-background px-4">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-brand" />
       </main>
     );
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-zinc-50 px-4 py-8 dark:bg-zinc-950">
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-10">
+      <div className="w-full max-w-sm rounded-3xl border border-border bg-surface p-7 shadow-sm">
         <div className="mb-6">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-            Binko
+          <BinkoLogo showWordmark size="md" />
+          <h1 className="mt-4 text-xl font-semibold tracking-tight text-foreground">
+            {resetMode ? "Reset password" : "Welcome back"}
           </h1>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1 text-sm text-muted">
             {resetMode
-              ? "Reset your password"
-              : "Sign in to view your data usage"}
+              ? "Enter your email to receive a reset link"
+              : "Sign in to check your data usage and connection"}
           </p>
         </div>
 
         {error && (
           <div
             role="alert"
-            className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
+            className="mb-4 rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger-text"
           >
             {error}
           </div>
@@ -157,7 +158,7 @@ export default function LoginPage() {
         {notice && (
           <div
             role="status"
-            className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300"
+            className="mb-4 rounded-xl bg-teal-soft px-3.5 py-2.5 text-sm text-teal-text"
           >
             {notice}
           </div>
@@ -170,7 +171,7 @@ export default function LoginPage() {
           <div>
             <label
               htmlFor="email"
-              className="block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+              className="block text-xs font-medium text-muted"
             >
               Email
             </label>
@@ -182,7 +183,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="mt-1.5 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:focus:border-zinc-400"
+              className="mt-1.5 block w-full rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted/60 focus:border-brand focus:outline-none"
             />
           </div>
 
@@ -190,7 +191,7 @@ export default function LoginPage() {
             <div>
               <label
                 htmlFor="password"
-                className="block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                className="block text-xs font-medium text-muted"
               >
                 Password
               </label>
@@ -202,7 +203,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="mt-1.5 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:focus:border-zinc-400"
+                className="mt-1.5 block w-full rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted/60 focus:border-brand focus:outline-none"
               />
             </div>
           )}
@@ -210,7 +211,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+            className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting
               ? resetMode
@@ -222,7 +223,7 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-4 flex flex-col items-center gap-2 text-center">
+        <div className="mt-5 flex flex-col items-center gap-2.5 border-t border-border pt-4 text-center">
           <button
             type="button"
             onClick={() => {
@@ -230,15 +231,15 @@ export default function LoginPage() {
               setError(null);
               setNotice(null);
             }}
-            className="text-sm font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+            className="text-xs font-medium text-muted transition-colors hover:text-foreground"
           >
             {resetMode ? "Back to sign in" : "Forgot password?"}
           </button>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            New to Binko?{" "}
+          <p className="text-xs text-muted">
+            Invited to Binko?{" "}
             <Link
               href="/signup"
-              className="font-medium text-zinc-900 hover:underline dark:text-zinc-100"
+              className="font-medium text-brand hover:underline"
             >
               Create an account
             </Link>

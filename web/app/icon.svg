@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect width="48" height="48" rx="12" fill="#1E1B4B" />
+  <circle
+    cx="24"
+    cy="24"
+    r="15"
+    fill="none"
+    stroke="#312E81"
+    stroke-width="4"
+    stroke-dasharray="62.83 94.25"
+    stroke-linecap="round"
+    transform="rotate(150 24 24)"
+  />
+  <circle
+    cx="24"
+    cy="24"
+    r="15"
+    fill="none"
+    stroke="#2DD4BF"
+    stroke-width="4"
+    stroke-dasharray="45.82 94.25"
+    stroke-linecap="round"
+    transform="rotate(150 24 24)"
+  />
+  <polygon points="22.5,22.6 25.5,25.4 33.2,17.2" fill="#F8FAFC" />
+  <circle cx="24" cy="24" r="3" fill="#F8FAFC" />
+  <circle cx="24" cy="24" r="1.1" fill="#2DD4BF" />
+</svg>
