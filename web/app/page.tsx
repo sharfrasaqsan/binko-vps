@@ -82,12 +82,21 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!configured) return;
     const auth = getFirebaseAuth();
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       if (!nextUser) {
         setUser(null);
         setAuthLoading(false);
         router.replace("/login");
         return;
+      }
+      try {
+        const tokenResult = await nextUser.getIdTokenResult();
+        if (tokenResult.claims.admin === true) {
+          router.replace("/admin");
+          return;
+        }
+      } catch {
+        // Fall through to normal user dashboard if claims check fails
       }
       setUser(nextUser);
       setAuthLoading(false);

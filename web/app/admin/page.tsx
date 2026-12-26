@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { onAuthStateChanged, type User } from "firebase/auth";
+import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import {
   collection,
   doc,
@@ -159,6 +159,12 @@ export default function AdminPage() {
     }
   }
 
+  async function handleLogout() {
+    const auth = getFirebaseAuth();
+    await signOut(auth);
+    router.replace("/login");
+  }
+
   async function handleDecision(uid: string, status: "approved" | "rejected") {
     setError(null);
     setBusyUid(uid);
@@ -227,12 +233,15 @@ export default function AdminPage() {
               Review pending orders and view history
             </p>
           </div>
-          <Link
-            href="/"
-            className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            Dashboard
-          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              Log out
+            </button>
+          </div>
         </header>
 
         {error && (
