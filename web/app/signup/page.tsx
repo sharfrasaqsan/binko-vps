@@ -157,7 +157,7 @@ export default function SignUpPage() {
 
   if (!configured) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-background px-4">
+      <main className="flex min-h-dvh items-center justify-center bg-background px-4">
         <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-6 text-sm text-amber-text shadow-sm">
           Firebase client configuration is missing. Set the{" "}
           <code className="font-mono">NEXT_PUBLIC_FIREBASE_*</code> variables in{" "}
@@ -169,7 +169,7 @@ export default function SignUpPage() {
 
   if (checkingAuth) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-background px-4">
+      <main className="flex min-h-dvh items-center justify-center bg-background px-4">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-brand" />
       </main>
     );
@@ -177,7 +177,7 @@ export default function SignUpPage() {
 
   if (user && !user.emailVerified) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-10">
+      <main className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-6">
         <div className="w-full max-w-sm rounded-3xl border border-border bg-surface p-7 shadow-sm">
           <BinkoLogo showWordmark size="md" />
           <h1 className="mt-4 text-xl font-semibold tracking-tight text-foreground">
