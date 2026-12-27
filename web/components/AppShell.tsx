@@ -168,7 +168,10 @@ export function AppShell({
             <BinkoLogo showWordmark size="md" />
           </Link>
 
-          <nav aria-label="Main navigation" className="mt-8 space-y-1">
+          <nav aria-label="Main navigation" className="mt-7 space-y-1">
+            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+              Menu
+            </p>
             {NAV_ITEMS.map((item) => {
               const active = isNavItemActive(pathname, item.href);
               return (
@@ -176,14 +179,22 @@ export function AppShell({
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                  className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                     active
-                      ? "bg-brand-soft text-brand-text"
+                      ? "bg-brand-soft text-brand-text shadow-xs"
                       : "text-muted hover:bg-surface-subtle hover:text-foreground"
                   }`}
                 >
-                  <NavIcon href={item.href} />
-                  <span>{item.label}</span>
+                  <span className="flex items-center gap-3">
+                    <NavIcon href={item.href} />
+                    <span>{item.label}</span>
+                  </span>
+                  {active && (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-brand"
+                      aria-hidden="true"
+                    />
+                  )}
                 </Link>
               );
             })}

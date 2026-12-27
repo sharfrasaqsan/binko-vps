@@ -11,6 +11,7 @@ import {
   hasFirebaseConfig,
 } from "@/lib/firebase";
 import { AppShell } from "@/components/AppShell";
+import { IspPackagesReference } from "@/components/plans/IspPackagesReference";
 import { OrderStatusCard } from "@/components/plans/OrderStatusCard";
 import { PaymentAndUpload } from "@/components/plans/PaymentAndUpload";
 import { PlanSelector } from "@/components/plans/PlanSelector";
@@ -310,6 +311,8 @@ export default function PlansPage() {
             )}
           </div>
         )}
+
+        <IspPackagesReference />
       </div>
     </AppShell>
   );

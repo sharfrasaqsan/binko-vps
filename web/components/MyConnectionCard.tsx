@@ -27,7 +27,15 @@ export function MyConnectionCard({ v2rayUrl }: MyConnectionCardProps) {
   return (
     <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-foreground">My connection</h2>
+        <div className="flex items-center gap-2">
+          <span
+            className="h-2 w-2 rounded-full bg-teal"
+            aria-hidden="true"
+          />
+          <h2 className="text-sm font-semibold text-foreground">
+            My connection
+          </h2>
+        </div>
         <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
@@ -72,8 +80,8 @@ export function MyConnectionCard({ v2rayUrl }: MyConnectionCardProps) {
       )}
 
       {showQr && (
-        <div className="mt-4 flex justify-center">
-          <div className="rounded-xl bg-white p-3 ring-1 ring-border">
+        <div className="mt-4 flex flex-col items-center gap-2">
+          <div className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-border">
             <QRCodeSVG
               value={v2rayUrl}
               size={192}
@@ -81,6 +89,9 @@ export function MyConnectionCard({ v2rayUrl }: MyConnectionCardProps) {
               includeMargin={false}
             />
           </div>
+          <p className="text-[11px] text-muted">
+            Scan this QR code in NetMod on Android
+          </p>
         </div>
       )}
     </section>

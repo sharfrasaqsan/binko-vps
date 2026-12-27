@@ -244,6 +244,7 @@ export default function DashboardPage() {
 
   const monthMs = 30 * DAY_MS;
   let nextResetLabel: string | null = null;
+  let upcomingResets = 0;
   if (
     hasTimedExpiry &&
     !expiryInfo.isExpired &&
@@ -260,8 +261,13 @@ export default function DashboardPage() {
       nextResetLabel = new Intl.DateTimeFormat(undefined, {
         dateStyle: "medium",
       }).format(new Date(nextResetMs));
+      upcomingResets = Math.max(
+        1,
+        Math.ceil((record.expiry - nextResetMs) / monthMs)
+      );
     }
   }
+  const upcomingTotalBytes = !isUnlimited && limit > 0 ? upcomingResets * limit : 0;
 
   const v2rayUrl =
     typeof record?.v2rayUrl === "string" ? record.v2rayUrl.trim() : "";
@@ -452,12 +458,19 @@ export default function DashboardPage() {
                 </div>
               )}
 
-              <section className="animate-fade-up rounded-2xl border border-border bg-surface p-6 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-foreground">
-                    Data usage
-                  </h2>
-                  <div className="flex flex-wrap gap-1.5">
+              <section className="animate-fade-up overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+                <div className="h-1 w-full bg-gradient-to-r from-brand via-teal to-brand" />
+                <div className="p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-semibold text-foreground">
+                        Current 30-day data
+                      </h2>
+                      <p className="text-[11px] text-muted">
+                        Resets every 30 days while your plan is active
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
                     {isUnlimited && (
                       <span className="rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-medium text-teal-text">
                         Unlimited
@@ -501,22 +514,22 @@ export default function DashboardPage() {
                   />
 
                   <dl className="grid min-w-0 w-full flex-1 grid-cols-2 gap-3 text-xs">
-                    <div className="min-w-0 rounded-xl bg-surface-subtle p-3">
-                      <dt className="text-muted">Used</dt>
+                    <div className="min-w-0 rounded-xl border border-border/70 bg-surface-subtle p-3">
+                      <dt className="text-muted">Used this period</dt>
                       <dd className="mt-0.5 whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">
                         {formatGb(used)}
                       </dd>
                     </div>
 
-                    <div className="min-w-0 rounded-xl bg-surface-subtle p-3">
-                      <dt className="text-muted">Limit</dt>
+                    <div className="min-w-0 rounded-xl border border-border/70 bg-surface-subtle p-3">
+                      <dt className="text-muted">Period limit</dt>
                       <dd className="mt-0.5 whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">
                         {isUnlimited ? "Unlimited" : formatGb(limit)}
                       </dd>
                     </div>
 
-                    <div className="min-w-0 rounded-xl bg-surface-subtle p-3">
-                      <dt className="text-muted">Expiry</dt>
+                    <div className="min-w-0 rounded-xl border border-border/70 bg-surface-subtle p-3">
+                      <dt className="text-muted">Plan ends</dt>
                       <dd
                         className={`mt-0.5 text-sm font-semibold ${
                           expiryInfo.isExpired
@@ -530,8 +543,8 @@ export default function DashboardPage() {
                       </dd>
                     </div>
 
-                    <div className="min-w-0 rounded-xl bg-surface-subtle p-3">
-                      <dt className="text-muted">Last updated</dt>
+                    <div className="min-w-0 rounded-xl border border-border/70 bg-surface-subtle p-3">
+                      <dt className="text-muted">Last synced</dt>
                       <dd className="mt-0.5 text-sm font-semibold text-foreground">
                         {updatedAtMs !== null
                           ? formatTimestamp(updatedAtMs)
@@ -588,9 +601,52 @@ export default function DashboardPage() {
                         : `Plan ends on ${expiryInfo.label}`}
                     </p>
                     {nextResetLabel && (
-                      <p className="mt-0.5 text-[11px] text-muted">
-                        Next data reset: {nextResetLabel}
-                      </p>
+                      <div className="mt-3 rounded-xl border border-brand/25 bg-brand-soft/30 p-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">
+                            Data still to come
+                          </span>
+                          <span className="rounded-full bg-brand px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                            {isUnlimited
+                              ? `${upcomingResets} more ${
+                                  upcomingResets === 1 ? "cycle" : "cycles"
+                                }`
+                              : `+${formatGb(upcomingTotalBytes)} upcoming`}
+                          </span>
+                        </div>
+                        <p className="mt-1 leading-relaxed text-muted">
+                          {isUnlimited ? (
+                            <>
+                              Your Unlimited plan continues through{" "}
+                              <strong className="text-foreground">
+                                {expiryInfo.label}
+                              </strong>{" "}
+                              (next 30-day cycle starts{" "}
+                              <strong className="text-foreground">
+                                {nextResetLabel}
+                              </strong>
+                              ).
+                            </>
+                          ) : (
+                            <>
+                              You still have{" "}
+                              <strong className="text-foreground">
+                                {upcomingResets}{" "}
+                                {upcomingResets === 1
+                                  ? "upcoming reset"
+                                  : "upcoming resets"}
+                              </strong>{" "}
+                              ({formatGb(upcomingTotalBytes)} total) before{" "}
+                              {expiryInfo.label}. Next reset on{" "}
+                              <strong className="text-foreground">
+                                {nextResetLabel}
+                              </strong>{" "}
+                              — unused data from this 30-day period expires at
+                              reset.
+                            </>
+                          )}
+                        </p>
+                      </div>
                     )}
                   </div>
                 )}
@@ -622,6 +678,7 @@ export default function DashboardPage() {
                   >
                     One-tap renew
                   </Link>
+                </div>
                 </div>
               </section>
             </>

@@ -75,7 +75,9 @@ export function OrderStatusCard({ order, hasOpenOrder }: OrderStatusCardProps) {
       : trimmedError || null;
 
   const isInProgress =
-    order.status === "pending" || order.status === "processing";
+    order.status === "pending" ||
+    order.status === "approved" ||
+    order.status === "processing";
 
   return (
     <section className="animate-fade-up overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">

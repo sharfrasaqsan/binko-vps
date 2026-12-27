@@ -71,7 +71,7 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
           },
           {
             q: "What if I have a billing or refund question?",
-            a: "Please open a support ticket in Help or contact us on WhatsApp with your order details.",
+            a: "All approved orders are non-refundable. For billing questions before or after submitting an order, please open a support ticket or contact us on WhatsApp.",
           },
         ],
       },
@@ -142,7 +142,7 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
           },
           {
             q: "கட்டணம் அல்லது பணத்தைத் திரும்பப் பெறுவது தொடர்பான கேள்விகளுக்கு என்ன செய்வது?",
-            a: "Help பகுதியில் ஆதரவு டிக்கெட் திறக்கவும் அல்லது WhatsApp மூலம் தொடர்பு கொள்ளவும்.",
+            a: "ஒப்புதல் அளிக்கப்பட்ட ஆர்டர்களுக்கு பணம் திரும்ப வழங்கப்படாது (non-refundable). கட்டணக் கேள்விகளுக்கு Tickets அல்லது WhatsApp மூலம் தொடர்பு கொள்ளவும்.",
           },
         ],
       },
@@ -213,7 +213,7 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
           },
           {
             q: "ගෙවීම් හෝ මුදල් ආපසු ලබා ගැනීම පිළිබඳ ගැටලුවක් ඇත්නම් කුමක් කළ යුතුද?",
-            a: "Help හරහා support ticket එකක් විවෘත කරන්න හෝ WhatsApp මඟින් අප හා සම්බන්ධ වන්න.",
+            a: "අනුමත කළ ඇණවුම් සඳහා මුදල් ආපසු ගෙවනු නොලැබේ (non-refundable). ගෙවීම් ගැටලු සඳහා support ticket එකක් විවෘත කරන්න හෝ WhatsApp මඟින් සම්බන්ධ වන්න.",
           },
         ],
       },

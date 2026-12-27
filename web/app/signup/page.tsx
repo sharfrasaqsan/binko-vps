@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   onAuthStateChanged,
   sendEmailVerification,
+  signInWithPopup,
   signOut,
   updateProfile,
   type User,
@@ -14,6 +16,7 @@ import {
 import { FirebaseError } from "firebase/app";
 import { getFirebaseAuth, hasFirebaseConfig } from "@/lib/firebase";
 import { BinkoLogo } from "@/components/BinkoLogo";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 
 function getSignUpErrorMessage(err: unknown): string {
   if (err instanceof FirebaseError) {
@@ -26,6 +29,12 @@ function getSignUpErrorMessage(err: unknown): string {
         return "Password is too weak. Use at least 6 characters.";
       case "auth/too-many-requests":
         return "Too many attempts. Please wait a moment and try again.";
+      case "auth/popup-closed-by-user":
+        return "Google sign-up was cancelled.";
+      case "auth/popup-blocked":
+        return "Popup was blocked by your browser. Please allow popups and try again.";
+      case "auth/account-exists-with-different-credential":
+        return "An account already exists with this email using password sign-in.";
       default:
         return "Sign-up failed. Please try again.";
     }
@@ -43,6 +52,7 @@ export default function SignUpPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
   const [checkingVerification, setCheckingVerification] = useState(false);
@@ -81,6 +91,10 @@ export default function SignUpPage() {
       setError("Passwords do not match.");
       return;
     }
+    if (!acceptedTerms) {
+      setError("Please accept the Terms of Service and Privacy Policy.");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -94,6 +108,25 @@ export default function SignUpPage() {
       await sendEmailVerification(cred.user);
       setUser(cred.user);
       setNotice("Verification email sent. Please check your inbox.");
+    } catch (err) {
+      setError(getSignUpErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleGoogleSignUp() {
+    setError(null);
+    setNotice(null);
+    if (!acceptedTerms) {
+      setError("Please accept the Terms of Service and Privacy Policy.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const auth = getFirebaseAuth();
+      await signInWithPopup(auth, new GoogleAuthProvider());
+      router.replace("/plans");
     } catch (err) {
       setError(getSignUpErrorMessage(err));
     } finally {
@@ -340,14 +373,58 @@ export default function SignUpPage() {
             />
           </div>
 
+          <label className="flex items-start gap-2.5 text-xs text-muted">
+            <input
+              type="checkbox"
+              required
+              checked={acceptedTerms}
+              onChange={(e) => setAcceptedTerms(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-border accent-brand"
+            />
+            <span>
+              I agree to the{" "}
+              <Link
+                href="/terms"
+                target="_blank"
+                className="font-medium text-brand-text hover:underline"
+              >
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link
+                href="/privacy"
+                target="_blank"
+                className="font-medium text-brand-text hover:underline"
+              >
+                Privacy Policy
+              </Link>
+              .
+            </span>
+          </label>
+
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || !acceptedTerms}
             className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? "Creating account..." : "Create account"}
           </button>
         </form>
+
+        <div className="mt-4 space-y-3">
+          <div className="relative flex items-center justify-center">
+            <span className="h-px w-full bg-border" aria-hidden="true" />
+            <span className="bg-surface px-2.5 text-[11px] uppercase tracking-wider text-muted">
+              or
+            </span>
+            <span className="h-px w-full bg-border" aria-hidden="true" />
+          </div>
+          <GoogleSignInButton
+            onClick={handleGoogleSignUp}
+            disabled={submitting || !acceptedTerms}
+            label="Sign up with Google"
+          />
+        </div>
 
         <p className="mt-5 border-t border-border pt-4 text-center text-xs text-muted">
           Already have an account?{" "}

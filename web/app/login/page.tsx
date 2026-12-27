@@ -4,13 +4,16 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  GoogleAuthProvider,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
 } from "firebase/auth";
 import { FirebaseError } from "firebase/app";
 import { getFirebaseAuth, hasFirebaseConfig } from "@/lib/firebase";
 import { BinkoLogo } from "@/components/BinkoLogo";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 
 function getAuthErrorMessage(err: unknown): string {
   if (err instanceof FirebaseError) {
@@ -25,6 +28,12 @@ function getAuthErrorMessage(err: unknown): string {
         return "This account has been disabled.";
       case "auth/too-many-requests":
         return "Too many attempts. Please wait a moment and try again.";
+      case "auth/popup-closed-by-user":
+        return "Google sign-in was cancelled.";
+      case "auth/popup-blocked":
+        return "Popup was blocked by your browser. Please allow popups and try again.";
+      case "auth/account-exists-with-different-credential":
+        return "An account already exists with this email using password sign-in.";
       default:
         return "Sign-in failed. Please try again.";
     }
@@ -67,6 +76,22 @@ export default function LoginPage() {
       const auth = getFirebaseAuth();
       await signInWithEmailAndPassword(auth, email.trim(), password);
       router.replace("/");
+    } catch (err) {
+      setError(getAuthErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleGoogleSignIn() {
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    try {
+      const auth = getFirebaseAuth();
+      const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+      const token = await cred.user.getIdTokenResult();
+      router.replace(token.claims.admin === true ? "/admin" : "/");
     } catch (err) {
       setError(getAuthErrorMessage(err));
     } finally {
@@ -222,6 +247,22 @@ export default function LoginPage() {
               : "Sign in"}
           </button>
         </form>
+
+        {!resetMode && (
+          <div className="mt-4 space-y-3">
+            <div className="relative flex items-center justify-center">
+              <span className="h-px w-full bg-border" aria-hidden="true" />
+              <span className="bg-surface px-2.5 text-[11px] uppercase tracking-wider text-muted">
+                or
+              </span>
+              <span className="h-px w-full bg-border" aria-hidden="true" />
+            </div>
+            <GoogleSignInButton
+              onClick={handleGoogleSignIn}
+              disabled={submitting}
+            />
+          </div>
+        )}
 
         <div className="mt-5 flex flex-col items-center gap-2.5 border-t border-border pt-4 text-center">
           <button

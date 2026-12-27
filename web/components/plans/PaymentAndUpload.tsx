@@ -368,6 +368,12 @@ export function PaymentAndUpload({
               className="block w-full text-xs text-muted file:mr-3 file:rounded-xl file:border file:border-border file:bg-surface-subtle file:px-3.5 file:py-2 file:text-xs file:font-medium file:text-foreground hover:file:bg-surface"
             />
 
+            <p className="rounded-xl border border-amber/30 bg-amber-soft px-3.5 py-2.5 text-xs text-amber-text">
+              <strong className="font-semibold">Non-refundable:</strong>{" "}
+              Please verify your plan, duration, and transfer amount before
+              submitting. Payments are non-refundable once an order is approved.
+            </p>
+
             <button
               type="submit"
               disabled={submitting || !selectedPlan}

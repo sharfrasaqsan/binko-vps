@@ -60,7 +60,7 @@ export function PlanSelector({
                 onClick={() => onSelectPlan(plan.id)}
                 className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                   isSelected
-                    ? "border-brand bg-surface ring-1 ring-brand"
+                    ? "border-brand bg-brand-soft/20 ring-1 ring-brand"
                     : "border-border bg-surface-subtle hover:bg-surface"
                 }`}
               >
