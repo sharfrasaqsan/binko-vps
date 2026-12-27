@@ -46,8 +46,8 @@ Three original SVG logo concepts centered on a **data gauge** motif:
 
 ## User Experience Features
 
-1. **One-tap renew**: Opens `/plans` with the user's current `planId` and `devices` preselected via query parameters (`/plans?planId=...&devices=...`). Payment and approval flow stay unchanged.
-2. **Low-data & expiry banners**: Show warning banners on `/` when data usage reaches **80% used** (20% left) or when expiry is within **3 days left** (and a danger banner when expired).
+1. **One-tap renew**: Opens `/plans` with the user's current `planId` and `devices` preselected via query parameters (`/plans?planId=...&devices=...`). Payment and approval flow stay unchanged. When a same-plan renewal is approved and the client's live panel data is used up, a new 30-day period starts immediately, usage resets, and `paidUntil = now + (unused full later periods + new months) * 30 days`; otherwise early renewal extends `paidUntil` and keeps current usage.
+2. **Low-data & expiry banners**: Show warning banners on `/` when data usage reaches **80% used** (20% left) or when expiry is within **3 days left** (and a danger banner when expired). The low-data banner notes that renewing early adds time but no extra data until the next reset.
 3. **User's own payment history**: Show the signed-in user's completed orders from `orderHistory` (filtered by `uid == request.auth.uid`, requiring an explicit `firestore.rules` update approved before applying).
 4. **WhatsApp support button**: Reads `NEXT_PUBLIC_WHATSAPP_NUMBER` and opens `https://wa.me/<number>`; hidden automatically when the env var is empty.
 5. **Multilingual setup guides (`/guide`)**: Step-by-step setup instructions for **Android**, **iPhone**, and **Windows** in **English**, **தமிழ் (Tamil)**, and **සිංහල (Sinhala)**.

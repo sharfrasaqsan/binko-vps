@@ -71,6 +71,20 @@ export function createXuiClient({
       return res.json.obj;
     },
 
+    async getClientTraffic(email) {
+      const res = await request(
+        "GET",
+        `/panel/api/clients/traffic/${encodeURIComponent(email)}`
+      );
+      if (res.status === 404 || (res.ok && res.json?.success === false)) {
+        return null;
+      }
+      if (!res.ok || !res.json?.success || !res.json?.obj) {
+        throw new Error(`Failed to fetch traffic for ${email}: HTTP ${res.status}`);
+      }
+      return res.json.obj;
+    },
+
     async addClient(client, inboundIds) {
       const res = await request("POST", "/panel/api/clients/add", {
         client,
@@ -287,21 +301,40 @@ export async function processApprovedOrders({
           ? clientData.devices
           : devices;
 
-      const newPaidUntil = isEarlySamePlanRenewal
-        ? currentPaidUntil + months * MONTH_MS
-        : now + months * MONTH_MS;
+      const targetXuiName = existingXuiName || `b-${uid.slice(0, 10)}`;
 
-      const shouldResetTraffic = !isEarlySamePlanRenewal;
-      const periodStart = isEarlySamePlanRenewal
-        ? typeof clientData?.periodStart === "number"
-          ? clientData.periodStart
-          : now
-        : now;
-      const lastResetPeriod = isEarlySamePlanRenewal
-        ? Math.floor((now - periodStart) / MONTH_MS)
+      let isEarlyUsedUp = false;
+      if (isEarlySamePlanRenewal && quotaBytes > 0) {
+        const liveTraffic = await xui.getClientTraffic(targetXuiName);
+        if (liveTraffic) {
+          const liveUsed =
+            (typeof liveTraffic.up === "number" ? liveTraffic.up : 0) +
+            (typeof liveTraffic.down === "number" ? liveTraffic.down : 0);
+          isEarlyUsedUp = liveUsed >= quotaBytes;
+        }
+      }
+
+      const unusedFullLaterPeriods = isEarlyUsedUp
+        ? Math.max(0, Math.ceil((currentPaidUntil - now) / MONTH_MS) - 1)
         : 0;
 
-      const targetXuiName = existingXuiName || `b-${uid.slice(0, 10)}`;
+      const newPaidUntil = isEarlySamePlanRenewal
+        ? isEarlyUsedUp
+          ? now + (unusedFullLaterPeriods + months) * MONTH_MS
+          : currentPaidUntil + months * MONTH_MS
+        : now + months * MONTH_MS;
+
+      const shouldResetTraffic = !isEarlySamePlanRenewal || isEarlyUsedUp;
+      const periodStart =
+        isEarlySamePlanRenewal && !isEarlyUsedUp
+          ? typeof clientData?.periodStart === "number"
+            ? clientData.periodStart
+            : now
+          : now;
+      const lastResetPeriod =
+        isEarlySamePlanRenewal && !isEarlyUsedUp
+          ? Math.floor((now - periodStart) / MONTH_MS)
+          : 0;
 
       if (dryRun) {
         log.log(

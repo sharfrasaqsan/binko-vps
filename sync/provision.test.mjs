@@ -180,6 +180,27 @@ function createMockPanel({
       });
     }
 
+    if (method === "GET" && path.startsWith("/panel/api/clients/traffic/")) {
+      const email = decodeURIComponent(path.split("/").pop());
+      if (!clients[email]) {
+        return new Response(JSON.stringify({ success: false, msg: "not found" }), {
+          status: 404,
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          obj: {
+            email,
+            up: clients[email].up ?? 0,
+            down: clients[email].down ?? 0,
+            total: clients[email].totalGB ?? 0,
+          },
+        }),
+        { status: 200 }
+      );
+    }
+
     if (method === "GET" && path.startsWith("/panel/api/clients/links/")) {
       const email = decodeURIComponent(path.split("/").pop());
       return new Response(
@@ -340,6 +361,91 @@ describe("provision.mjs", () => {
       false
     );
     assert.equal(db._dump("clients")[uid].v2rayUrl, "vless://existing-link");
+  });
+
+  it("starts a new 30-day period and resets usage on early same-plan renewal when live panel data is used up (multi-month)", async () => {
+    const now = 1_700_000_000_000;
+    const periodStart = now - 10 * 24 * 60 * 60 * 1000;
+    // 3-month plan started 10 days ago -> 80 days left -> 2 unused full later periods
+    const oldPaidUntil = periodStart + 3 * MONTH_MS;
+    const uid = "user-usedup-multi";
+    const db = createInMemoryFirestore({
+      plans: { p150: { gb: 150, prices: { 1: 250, 2: 450, 3: 600 } } },
+      clients: {
+        [uid]: {
+          name: "Cara",
+          xuiName: "b-user-usedu",
+          v2rayUrl: "vless://existing-link",
+          planId: "p150",
+          devices: 1,
+          paidUntil: oldPaidUntil,
+          periodStart,
+          lastResetPeriod: 0,
+          // Deliberately stale low Firestore usage; panel has full 150 GB used
+          upload: 100,
+          download: 100,
+        },
+      },
+      orders: {
+        [uid]: {
+          uid,
+          planId: "p150",
+          months: 1,
+          devices: 1,
+          slipPublicId: `slips/${uid}/s1`,
+          status: "approved",
+        },
+      },
+    });
+    const panel = createMockPanel({
+      existingClients: {
+        "b-user-usedu": {
+          email: "b-user-usedu",
+          flow: "xtls-rprx-vision",
+          totalGB: 150 * BYTES_PER_GB,
+          expiryTime: oldPaidUntil,
+          up: 50 * BYTES_PER_GB,
+          down: 100 * BYTES_PER_GB,
+        },
+      },
+    });
+
+    const res1 = await processApprovedOrders({
+      db,
+      auth: { async getUser() { return {}; } },
+      xui: panel.xui,
+      inboundId: 1,
+      now,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(res1.processed, 1);
+    const expectedPaidUntil = now + (2 + 1) * MONTH_MS;
+    assert.equal(panel.clients["b-user-usedu"].expiryTime, expectedPaidUntil);
+    assert.equal(panel.clients["b-user-usedu"].up, 0);
+    assert.equal(panel.clients["b-user-usedu"].down, 0);
+    assert.equal(
+      panel.calls.some((c) => c.path.includes("resetTraffic")),
+      true
+    );
+    assert.equal(db._dump("clients")[uid].paidUntil, expectedPaidUntil);
+    assert.equal(db._dump("clients")[uid].periodStart, now);
+    assert.equal(db._dump("clients")[uid].lastResetPeriod, 0);
+
+    // Safe to run twice
+    const callsBefore = panel.calls.length;
+    const res2 = await processApprovedOrders({
+      db,
+      auth: { async getUser() { return {}; } },
+      xui: panel.xui,
+      inboundId: 1,
+      now: now + 1000,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+    assert.equal(res2.processed, 0);
+    assert.equal(panel.calls.length, callsBefore);
   });
 
   it("treats an old order without devices as 1 and blocks changing connections on early same-plan renewal", async () => {

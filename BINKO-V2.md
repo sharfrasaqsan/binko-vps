@@ -52,7 +52,7 @@ For pending orders without `notifiedAt`: send a Telegram message with name, emai
 - Act only on `approved` orders. Set `processing` first. Safe to retry: never create a second client for the same user.
 - Use `docs/openapi.json` for endpoints and fields. Ask if unclear. Do not guess.
 - New user: create a client named `b-` + first 10 characters of the uid in inbound `XUI_INBOUND_ID` (copying `flow` from an existing client in that inbound, and setting `limitIp` and `limitHwid` to `devices`), then save `xuiName`, `v2rayUrl`, plan, `devices`, and `paidUntil` to `clients/{uid}`. Treat an old order without `devices` as `1`.
-- Same plan renewed early: extend `paidUntil`, keep the link, keep the same number of connections (`devices`), and keep the current period's usage; resets continue every 30 days.
+- Same plan renewed early: check live usage from the panel. If current data is used up (`quotaBytes > 0` and `up + down >= quotaBytes`), start a new 30-day period now, reset usage, and set `paidUntil = now + (unused full later periods + new months) * 30 days`. Otherwise extend `paidUntil`, keep the link, keep the same number of connections (`devices`), and keep the current period's usage; resets continue every 30 days.
 - Different plan: only allowed after the current one expires.
 - Existing clients (no `paidUntil`): do not touch them unless they have an approved order. Then keep their client and link, apply the plan and reset usage.
 - Track each 30-day period and reset usage once when a new paid period starts.

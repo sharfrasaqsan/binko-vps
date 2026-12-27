@@ -313,8 +313,9 @@ export default function DashboardPage() {
                   className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-soft px-4 py-3 text-sm text-amber-text"
                 >
                   <span>
-                    Low data: {usedPct}% of your quota is used (
-                    {formatGb(remaining ?? 0)} left).
+                    Low data: {usedPct}% used ({formatGb(remaining ?? 0)} left).
+                    Renewing early adds time, not extra data, until the next
+                    reset.
                   </span>
                   <Link
                     href={renewHref}
