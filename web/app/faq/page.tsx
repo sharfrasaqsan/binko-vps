@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { getFirebaseAuth, hasFirebaseConfig } from "@/lib/firebase";
 import { AppShell } from "@/components/AppShell";
+import { PageLoadingSpinner } from "@/components/LoadingSkeleton";
 import { FAQ_CONTENT, type FaqLang } from "@/components/faq/faqData";
 
 const LANG_KEYS: FaqLang[] = ["en", "ta", "si"];
@@ -58,11 +59,7 @@ export default function FaqPage() {
   }, [content, search]);
 
   if (!configured || authLoading || !user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted">
-        Loading...
-      </div>
-    );
+    return <PageLoadingSpinner label="Loading FAQ..." />;
   }
 
   return (

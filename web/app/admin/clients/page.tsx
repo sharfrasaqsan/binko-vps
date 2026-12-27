@@ -5,6 +5,8 @@ import Link from "next/link";
 import { collection, onSnapshot } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
 import { AdminGuard } from "@/components/admin/AdminGuard";
+import { ListSkeleton } from "@/components/LoadingSkeleton";
+import { PaginationControls } from "@/components/PaginationControls";
 import {
   formatAdminMsDate,
   formatBytesGb,
@@ -141,9 +143,7 @@ function AdminClientsContent() {
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
-          Loading clients...
-        </div>
+        <ListSkeleton count={4} columns={2} />
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
           No matching clients found.
@@ -232,31 +232,13 @@ function AdminClientsContent() {
             })}
           </div>
 
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-                disabled={safePage === 0}
-                className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Previous
-              </button>
-              <span className="text-xs text-muted">
-                Page {safePage + 1} of {totalPages} ({filtered.length} clients)
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setPage((p) => Math.min(totalPages - 1, p + 1))
-                }
-                disabled={safePage >= totalPages - 1}
-                className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Next
-              </button>
-            </div>
-          )}
+          <PaginationControls
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            itemLabel="clients"
+            onPageChange={setPage}
+          />
         </>
       )}
     </div>

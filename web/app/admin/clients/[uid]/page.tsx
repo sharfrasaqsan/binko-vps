@@ -14,6 +14,8 @@ import {
 import { getFirebaseDb } from "@/lib/firebase";
 import { AdminGuard } from "@/components/admin/AdminGuard";
 import { DataGauge } from "@/components/DataGauge";
+import { CardSkeleton, ListSkeleton } from "@/components/LoadingSkeleton";
+import { PaginationControls } from "@/components/PaginationControls";
 import {
   formatAdminDate,
   formatAdminMsDate,
@@ -39,6 +41,8 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
   const [phoneInput, setPhoneInput] = useState("");
   const [savingPhone, setSavingPhone] = useState(false);
   const [phoneSaved, setPhoneSaved] = useState(false);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [ticketsPage, setTicketsPage] = useState(0);
 
   useEffect(() => {
     const db = getFirebaseDb();
@@ -139,8 +143,16 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
-        Loading client profile...
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-5">
+            <CardSkeleton lines={4} />
+          </div>
+          <div className="lg:col-span-7">
+            <CardSkeleton lines={5} />
+          </div>
+        </div>
+        <ListSkeleton count={2} columns={2} />
       </div>
     );
   }
@@ -351,38 +363,47 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
           {history.length === 0 ? (
             <p className="mt-3 text-xs text-muted">No completed orders yet.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-border">
-              {history.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex items-start justify-between gap-3 py-2.5 text-xs"
-                >
-                  <div>
-                    <p className="font-medium text-foreground">
-                      {formatPlanName(item.planId)}
-                    </p>
-                    <p className="text-muted">
-                      {item.months ?? "—"}{" "}
-                      {item.months === 1 ? "month" : "months"} ·{" "}
-                      {item.devices === 2 ? "2 connections" : "1 connection"}
-                    </p>
-                    <p className="text-[11px] text-muted">
-                      {formatAdminDate(item.completedAt ?? item.createdAt)}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    {typeof item.amount === "number" && (
-                      <p className="font-semibold text-foreground">
-                        Rs {item.amount}
-                      </p>
-                    )}
-                    <span className="mt-0.5 inline-block rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-muted">
-                      {item.status ?? "completed"}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="mt-3 divide-y divide-border">
+                {history
+                  .slice(historyPage * 5, (historyPage + 1) * 5)
+                  .map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex items-start justify-between gap-3 py-2.5 text-xs"
+                    >
+                      <div>
+                        <p className="font-medium text-foreground">
+                          {formatPlanName(item.planId)}
+                        </p>
+                        <p className="text-muted">
+                          {item.months ?? "—"}{" "}
+                          {item.months === 1 ? "month" : "months"} ·{" "}
+                          {item.devices === 2 ? "2 connections" : "1 connection"}
+                        </p>
+                        <p className="text-[11px] text-muted">
+                          {formatAdminDate(item.completedAt ?? item.createdAt)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        {typeof item.amount === "number" && (
+                          <p className="font-semibold text-foreground">
+                            Rs {item.amount}
+                          </p>
+                        )}
+                        <span className="mt-0.5 inline-block rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-muted">
+                          {item.status ?? "completed"}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+              </ul>
+              <PaginationControls
+                page={historyPage}
+                totalPages={Math.max(1, Math.ceil(history.length / 5))}
+                onPageChange={setHistoryPage}
+              />
+            </>
           )}
         </section>
 
@@ -395,32 +416,41 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
               No support tickets from this client.
             </p>
           ) : (
-            <ul className="mt-3 divide-y divide-border">
-              {tickets.map((t) => (
-                <li
-                  key={t.id}
-                  className="flex items-start justify-between gap-3 py-2.5 text-xs"
-                >
-                  <div className="min-w-0">
-                    <Link
-                      href={`/admin/tickets?id=${encodeURIComponent(t.id)}`}
-                      className="block truncate font-medium text-foreground hover:text-brand-text"
+            <>
+              <ul className="mt-3 divide-y divide-border">
+                {tickets
+                  .slice(ticketsPage * 5, (ticketsPage + 1) * 5)
+                  .map((t) => (
+                    <li
+                      key={t.id}
+                      className="flex items-start justify-between gap-3 py-2.5 text-xs"
                     >
-                      {t.subject}
-                    </Link>
-                    <p className="text-muted">
-                      {t.category} · {t.priority} priority
-                    </p>
-                    <p className="text-[11px] text-muted">
-                      {formatAdminDate(t.lastMessageAt)}
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-medium capitalize text-muted">
-                    {t.status.replace("_", " ")}
-                  </span>
-                </li>
-              ))}
-            </ul>
+                      <div className="min-w-0">
+                        <Link
+                          href={`/admin/tickets?id=${encodeURIComponent(t.id)}`}
+                          className="block truncate font-medium text-foreground hover:text-brand-text"
+                        >
+                          {t.subject}
+                        </Link>
+                        <p className="text-muted">
+                          {t.category} · {t.priority} priority
+                        </p>
+                        <p className="text-[11px] text-muted">
+                          {formatAdminDate(t.lastMessageAt)}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-medium capitalize text-muted">
+                        {t.status.replace("_", " ")}
+                      </span>
+                    </li>
+                  ))}
+              </ul>
+              <PaginationControls
+                page={ticketsPage}
+                totalPages={Math.max(1, Math.ceil(tickets.length / 5))}
+                onPageChange={setTicketsPage}
+              />
+            </>
           )}
         </section>
       </div>

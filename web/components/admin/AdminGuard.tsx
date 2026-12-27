@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { PageLoadingSpinner } from "@/components/LoadingSkeleton";
 import { useAdminAuth } from "@/components/admin/useAdminAuth";
 
 interface AdminGuardProps {
@@ -39,11 +40,7 @@ export function AdminGuard({
   }
 
   if (authLoading || !user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted">
-        Checking access...
-      </div>
-    );
+    return <PageLoadingSpinner label="Checking admin access..." />;
   }
 
   if (!isAdmin) {

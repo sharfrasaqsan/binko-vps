@@ -17,6 +17,7 @@ import {
 } from "@/lib/firebase";
 import { AppShell } from "@/components/AppShell";
 import { ChangePasswordCard } from "@/components/ChangePasswordCard";
+import { PageLoadingSpinner } from "@/components/LoadingSkeleton";
 import { PaymentHistoryCard } from "@/components/PaymentHistoryCard";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { formatPlanName } from "@/components/plans/types";
@@ -168,11 +169,7 @@ export default function ProfilePage() {
   }
 
   if (!configured || authLoading || !user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted">
-        Loading...
-      </div>
-    );
+    return <PageLoadingSpinner label="Loading profile..." />;
   }
 
   const nextResetLabel = computeNextResetLabel(

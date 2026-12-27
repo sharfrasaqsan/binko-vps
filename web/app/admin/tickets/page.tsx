@@ -14,6 +14,8 @@ import {
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
 import { AdminGuard } from "@/components/admin/AdminGuard";
+import { ListSkeleton } from "@/components/LoadingSkeleton";
+import { PaginationControls } from "@/components/PaginationControls";
 import {
   formatAdminDate,
   type TicketDoc,
@@ -51,6 +53,7 @@ function AdminTicketsContent({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     const db = getFirebaseDb();
@@ -152,9 +155,7 @@ function AdminTicketsContent({
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
-          Loading tickets...
-        </div>
+        <ListSkeleton count={4} />
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
           No tickets found.
@@ -162,7 +163,7 @@ function AdminTicketsContent({
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <div className="space-y-2.5 lg:col-span-5">
-            {filtered.map((t) => {
+            {filtered.slice(page * 10, (page + 1) * 10).map((t) => {
               const active = t.id === selectedId;
               return (
                 <button
@@ -197,6 +198,13 @@ function AdminTicketsContent({
                 </button>
               );
             })}
+            <PaginationControls
+              page={page}
+              totalPages={Math.max(1, Math.ceil(filtered.length / 10))}
+              totalItems={filtered.length}
+              itemLabel="tickets"
+              onPageChange={setPage}
+            />
           </div>
 
           <div className="lg:col-span-7">

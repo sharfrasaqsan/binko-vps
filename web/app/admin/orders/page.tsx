@@ -17,6 +17,7 @@ import { AdminGuard } from "@/components/admin/AdminGuard";
 import { OrderHistoryList } from "@/components/admin/OrderHistoryList";
 import { PendingOrderCard } from "@/components/admin/PendingOrderCard";
 import type { AdminOrderDoc } from "@/components/admin/types";
+import { ListSkeleton } from "@/components/LoadingSkeleton";
 
 const HISTORY_PAGE_SIZE = 10;
 
@@ -205,9 +206,7 @@ function AdminOrdersContent({
           </h2>
 
           {loadingData ? (
-            <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
-              Loading orders...
-            </div>
+            <ListSkeleton count={3} />
           ) : pendingOrders.length === 0 ? (
             <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
               No pending orders.

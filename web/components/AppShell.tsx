@@ -16,21 +16,15 @@ interface AppShellProps {
 }
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard" },
-  { href: "/plans", label: "Plans" },
-  { href: "/help", label: "Help" },
-  { href: "/profile", label: "Profile" },
+  { href: "/", label: "Dashboard", shortLabel: "Home" },
+  { href: "/plans", label: "Plans", shortLabel: "Plans" },
+  { href: "/faq", label: "FAQ", shortLabel: "FAQ" },
+  { href: "/guide", label: "Setup guide", shortLabel: "Guide" },
+  { href: "/tickets", label: "Tickets", shortLabel: "Tickets" },
+  { href: "/profile", label: "Profile", shortLabel: "Profile" },
 ] as const;
 
 function isNavItemActive(pathname: string, href: string): boolean {
-  if (href === "/help") {
-    return (
-      pathname === "/help" ||
-      pathname === "/guide" ||
-      pathname === "/tickets" ||
-      pathname === "/faq"
-    );
-  }
   return pathname === href;
 }
 
@@ -52,7 +46,7 @@ function NavIcon({ href }: { href: string }) {
       </svg>
     );
   }
-  if (href === "/help") {
+  if (href === "/faq") {
     return (
       <svg
         viewBox="0 0 24 24"
@@ -67,6 +61,39 @@ function NavIcon({ href }: { href: string }) {
         <circle cx="12" cy="12" r="10" />
         <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
         <line x1="12" y1="17" x2="12.01" y2="17" />
+      </svg>
+    );
+  }
+  if (href === "/guide") {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-5 w-5"
+        aria-hidden="true"
+      >
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+      </svg>
+    );
+  }
+  if (href === "/tickets") {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-5 w-5"
+        aria-hidden="true"
+      >
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
       </svg>
     );
   }
@@ -250,7 +277,7 @@ export function AppShell({
       {/* Mobile Bottom Navigation (< 768px) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-surface/95 px-2 py-2 backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-border bg-surface/95 px-1 py-1.5 backdrop-blur md:hidden"
       >
         {NAV_ITEMS.map((item) => {
           const active = isNavItemActive(pathname, item.href);
@@ -259,23 +286,15 @@ export function AppShell({
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-xs font-medium transition-colors ${
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium transition-colors ${
                 active ? "text-brand-text" : "text-muted"
               }`}
             >
               <NavIcon href={item.href} />
-              <span>{item.label}</span>
+              <span>{item.shortLabel}</span>
             </Link>
           );
         })}
-        <button
-          type="button"
-          onClick={onLogout}
-          className="flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground"
-        >
-          <LogoutIcon />
-          <span>Log out</span>
-        </button>
       </nav>
     </div>
   );

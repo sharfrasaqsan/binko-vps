@@ -24,6 +24,8 @@ import {
   hasFirebaseConfig,
 } from "@/lib/firebase";
 import { AppShell } from "@/components/AppShell";
+import { ListSkeleton, PageLoadingSpinner } from "@/components/LoadingSkeleton";
+import { PaginationControls } from "@/components/PaginationControls";
 import {
   formatAdminDate,
   type TicketCategory,
@@ -56,6 +58,7 @@ export default function ClientTicketsPage() {
   const [togglingStatus, setTogglingStatus] = useState(false);
   const [verificationNote, setVerificationNote] = useState<string | null>(null);
   const [resendingVerify, setResendingVerify] = useState(false);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -239,13 +242,16 @@ export default function ClientTicketsPage() {
   }
 
   if (!configured || authLoading || !user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted">
-        Loading...
-      </div>
-    );
+    return <PageLoadingSpinner label="Loading tickets..." />;
   }
 
+  const PAGE_SIZE = 8;
+  const totalPages = Math.max(1, Math.ceil(tickets.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageTickets = tickets.slice(
+    safePage * PAGE_SIZE,
+    (safePage + 1) * PAGE_SIZE
+  );
   const selectedTicket = tickets.find((t) => t.id === selectedId) ?? null;
 
   return (
@@ -413,9 +419,7 @@ export default function ClientTicketsPage() {
         )}
 
         {loading ? (
-          <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
-            Loading tickets...
-          </div>
+          <ListSkeleton count={3} />
         ) : tickets.length === 0 ? (
           <div className="rounded-2xl border border-border bg-surface p-6 text-center text-sm text-muted">
             You have no support tickets yet. Click{" "}
@@ -425,7 +429,7 @@ export default function ClientTicketsPage() {
         ) : (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <div className="space-y-2.5 lg:col-span-5">
-              {tickets.map((t) => {
+              {pageTickets.map((t) => {
                 const active = t.id === selectedId;
                 return (
                   <button
@@ -459,6 +463,13 @@ export default function ClientTicketsPage() {
                   </button>
                 );
               })}
+              <PaginationControls
+                page={safePage}
+                totalPages={totalPages}
+                totalItems={tickets.length}
+                itemLabel="tickets"
+                onPageChange={setPage}
+              />
             </div>
 
             <div className="lg:col-span-7">

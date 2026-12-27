@@ -14,6 +14,8 @@ import {
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
 import { AdminGuard } from "@/components/admin/AdminGuard";
+import { ListSkeleton } from "@/components/LoadingSkeleton";
+import { PaginationControls } from "@/components/PaginationControls";
 import {
   formatAdminDate,
   type LeadDoc,
@@ -64,6 +66,7 @@ function AdminLeadsContent() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [draggedLeadId, setDraggedLeadId] = useState<string | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<LeadStatus | null>(null);
+  const [tablePage, setTablePage] = useState(0);
 
   useEffect(() => {
     const db = getFirebaseDb();
@@ -405,9 +408,7 @@ function AdminLeadsContent() {
 
       {/* Leads View */}
       {loading ? (
-        <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
-          Loading leads...
-        </div>
+        <ListSkeleton count={4} columns={2} />
       ) : viewMode === "kanban" ? (
         <div className="grid grid-flow-col auto-cols-[260px] gap-3 overflow-x-auto pb-2 xl:grid-flow-row xl:grid-cols-5">
           {LEAD_STATUSES.map((col) => {
@@ -574,7 +575,9 @@ function AdminLeadsContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filtered.map((lead) => (
+              {filtered
+                .slice(tablePage * 15, (tablePage + 1) * 15)
+                .map((lead) => (
                 <tr key={lead.id} className="hover:bg-surface-subtle/50">
                   <td className="whitespace-nowrap px-4 py-3 font-semibold text-foreground">
                     {lead.name}
@@ -653,6 +656,15 @@ function AdminLeadsContent() {
             </tbody>
           </table>
         </div>
+      )}
+      {!loading && viewMode === "table" && (
+        <PaginationControls
+          page={tablePage}
+          totalPages={Math.max(1, Math.ceil(filtered.length / 15))}
+          totalItems={filtered.length}
+          itemLabel="leads"
+          onPageChange={setTablePage}
+        />
       )}
     </div>
   );
