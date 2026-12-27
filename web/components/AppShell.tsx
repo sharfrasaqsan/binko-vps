@@ -97,9 +97,10 @@ export function AppShell({
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                     active
-                      ? "bg-brand-soft text-brand"
+                      ? "bg-brand-soft text-brand-text"
                       : "text-muted hover:bg-surface-subtle hover:text-foreground"
                   }`}
                 >
@@ -150,9 +151,10 @@ export function AppShell({
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
-                      ? "bg-brand-soft text-brand"
+                      ? "bg-brand-soft text-brand-text"
                       : "text-muted hover:bg-surface-subtle hover:text-foreground"
                   }`}
                 >
@@ -195,8 +197,9 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={`flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-xs font-medium transition-colors ${
-                active ? "text-brand" : "text-muted"
+                active ? "text-brand-text" : "text-muted"
               }`}
             >
               <NavIcon href={item.href} />

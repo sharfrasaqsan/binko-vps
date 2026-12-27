@@ -239,7 +239,7 @@ export default function LoginPage() {
             Invited to Binko?{" "}
             <Link
               href="/signup"
-              className="font-medium text-brand hover:underline"
+              className="font-medium text-brand-text hover:underline"
             >
               Create an account
             </Link>

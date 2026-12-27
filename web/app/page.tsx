@@ -373,7 +373,7 @@ export default function DashboardPage() {
                   <span>Need to renew or upgrade?</span>
                   <Link
                     href="/plans"
-                    className="font-medium text-brand hover:underline"
+                    className="font-medium text-brand-text hover:underline"
                   >
                     Manage plan
                   </Link>

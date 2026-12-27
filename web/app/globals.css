@@ -10,6 +10,7 @@
 
   --brand: #1e1b4b;
   --brand-hover: #312e81;
+  --brand-text: #1e1b4b;
   --brand-soft: #eef2ff;
   --brand-track: #c7d2fe;
 
@@ -35,8 +36,9 @@
     --foreground: #f8fafc;
     --muted: #94a3b8;
 
-    --brand: #6366f1;
-    --brand-hover: #818cf8;
+    --brand: #4f46e5;
+    --brand-hover: #4338ca;
+    --brand-text: #a5b4fc;
     --brand-soft: #1e1b4b;
     --brand-track: #312e81;
 
@@ -63,6 +65,7 @@
   --color-muted: var(--muted);
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
+  --color-brand-text: var(--brand-text);
   --color-brand-soft: var(--brand-soft);
   --color-teal: var(--teal);
   --color-teal-soft: var(--teal-soft);
@@ -83,4 +86,11 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
   line-height: 1.5;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--brand-text);
+  outline-offset: 2px;
 }

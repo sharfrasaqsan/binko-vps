@@ -353,7 +353,7 @@ export default function SignUpPage() {
           Already have an account?{" "}
           <Link
             href="/login"
-            className="font-medium text-brand hover:underline"
+            className="font-medium text-brand-text hover:underline"
           >
             Sign in
           </Link>
