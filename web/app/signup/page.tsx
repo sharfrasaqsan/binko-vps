@@ -14,7 +14,8 @@ import {
   type User,
 } from "firebase/auth";
 import { FirebaseError } from "firebase/app";
-import { getFirebaseAuth, hasFirebaseConfig } from "@/lib/firebase";
+import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { getFirebaseAuth, getFirebaseDb, hasFirebaseConfig } from "@/lib/firebase";
 import { BinkoLogo } from "@/components/BinkoLogo";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -111,6 +112,16 @@ export default function SignUpPage() {
         password
       );
       await updateProfile(cred.user, { displayName: trimmedName });
+      try {
+        const db = getFirebaseDb();
+        await setDoc(doc(db, "users", cred.user.uid), {
+          name: trimmedName.slice(0, 120),
+          phone: "",
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Non-blocking: profile doc can still be saved later
+      }
       await sendEmailVerification(cred.user);
       setUser(cred.user);
       setNotice("Verification email sent. Please check your inbox.");
@@ -132,6 +143,25 @@ export default function SignUpPage() {
     try {
       const auth = getFirebaseAuth();
       const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+      try {
+        const db = getFirebaseDb();
+        const userRef = doc(db, "users", cred.user.uid);
+        const snap = await getDoc(userRef);
+        if (!snap.exists()) {
+          const fallbackName = (
+            cred.user.displayName ||
+            cred.user.email?.split("@")[0] ||
+            "Client"
+          ).slice(0, 120);
+          await setDoc(userRef, {
+            name: fallbackName,
+            phone: "",
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch {
+        // Non-blocking
+      }
       const token = await cred.user.getIdTokenResult();
       router.replace(token.claims.admin === true ? "/admin" : "/plans");
     } catch (err) {

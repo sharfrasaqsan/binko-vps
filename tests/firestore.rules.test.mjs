@@ -144,13 +144,14 @@ describe("Firestore security rules", () => {
   });
 
   describe("users/{uid}", () => {
-    it("allows owner to create, read, and update their own profile with valid name and phone", async () => {
+    it("allows owner to create, read, and update their own profile with valid name, phone, and updatedAt", async () => {
       const aliceDb = testEnv.authenticatedContext("alice").firestore();
 
       await assertSucceeds(
         setDoc(doc(aliceDb, "users", "alice"), {
           name: "Alice",
           phone: "",
+          updatedAt: serverTimestamp(),
         })
       );
 
@@ -158,17 +159,20 @@ describe("Firestore security rules", () => {
       assert.equal(created.exists(), true);
       assert.equal(created.data().name, "Alice");
       assert.equal(created.data().phone, "");
+      assert.ok(created.data().updatedAt instanceof Timestamp);
 
       await assertSucceeds(
         updateDoc(doc(aliceDb, "users", "alice"), {
           name: "Alice Perera",
           phone: "+94 77 123 4567",
+          updatedAt: serverTimestamp(),
         })
       );
 
       const updated = await assertSucceeds(getDoc(doc(aliceDb, "users", "alice")));
       assert.equal(updated.data().name, "Alice Perera");
       assert.equal(updated.data().phone, "+94 77 123 4567");
+      assert.ok(updated.data().updatedAt instanceof Timestamp);
     });
 
     it("denies owner from reading or writing another user's profile, listing users, or deleting own profile", async () => {
@@ -176,6 +180,7 @@ describe("Firestore security rules", () => {
         await setDoc(doc(context.firestore(), "users", "bob"), {
           name: "Bob",
           phone: "+94 77 000 0000",
+          updatedAt: serverTimestamp(),
         });
       });
 
@@ -187,11 +192,13 @@ describe("Firestore security rules", () => {
         setDoc(doc(aliceDb, "users", "bob"), {
           name: "Alice",
           phone: "",
+          updatedAt: serverTimestamp(),
         })
       );
       await assertFails(
         updateDoc(doc(aliceDb, "users", "bob"), {
           name: "Hacked",
+          updatedAt: serverTimestamp(),
         })
       );
       await assertFails(deleteDoc(doc(aliceDb, "users", "bob")));
@@ -200,12 +207,13 @@ describe("Firestore security rules", () => {
         setDoc(doc(aliceDb, "users", "alice"), {
           name: "Alice",
           phone: "",
+          updatedAt: serverTimestamp(),
         })
       );
       await assertFails(deleteDoc(doc(aliceDb, "users", "alice")));
     });
 
-    it("denies extra fields, missing fields, invalid name, and invalid phone on create and update", async () => {
+    it("denies extra fields, missing fields, invalid name, invalid phone, and missing or non-request.time updatedAt on create and update", async () => {
       const aliceDb = testEnv.authenticatedContext("alice").firestore();
 
       // Extra fields
@@ -213,6 +221,7 @@ describe("Firestore security rules", () => {
         setDoc(doc(aliceDb, "users", "alice"), {
           name: "Alice",
           phone: "",
+          updatedAt: serverTimestamp(),
           admin: true,
         })
       );
@@ -220,6 +229,7 @@ describe("Firestore security rules", () => {
         setDoc(doc(aliceDb, "users", "alice"), {
           name: "Alice",
           phone: "",
+          updatedAt: serverTimestamp(),
           role: "admin",
         })
       );
@@ -227,6 +237,7 @@ describe("Firestore security rules", () => {
         setDoc(doc(aliceDb, "users", "alice"), {
           name: "Alice",
           phone: "",
+          updatedAt: serverTimestamp(),
           email: "alice@example.com",
         })
       );
@@ -235,11 +246,35 @@ describe("Firestore security rules", () => {
       await assertFails(
         setDoc(doc(aliceDb, "users", "alice"), {
           name: "Alice",
+          phone: "",
+        })
+      );
+      await assertFails(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice",
+          updatedAt: serverTimestamp(),
         })
       );
       await assertFails(
         setDoc(doc(aliceDb, "users", "alice"), {
           phone: "",
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // Non-request.time updatedAt
+      await assertFails(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice",
+          phone: "",
+          updatedAt: Timestamp.fromMillis(1000),
+        })
+      );
+      await assertFails(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice",
+          phone: "",
+          updatedAt: "2026-01-01T00:00:00Z",
         })
       );
 
@@ -248,12 +283,14 @@ describe("Firestore security rules", () => {
         setDoc(doc(aliceDb, "users", "alice"), {
           name: "",
           phone: "",
+          updatedAt: serverTimestamp(),
         })
       );
       await assertFails(
         setDoc(doc(aliceDb, "users", "alice"), {
           name: "a".repeat(121),
           phone: "",
+          updatedAt: serverTimestamp(),
         })
       );
 
@@ -263,6 +300,7 @@ describe("Firestore security rules", () => {
           setDoc(doc(aliceDb, "users", "alice"), {
             name: "Alice",
             phone: badPhone,
+            updatedAt: serverTimestamp(),
           })
         );
       }
@@ -272,21 +310,38 @@ describe("Firestore security rules", () => {
         setDoc(doc(aliceDb, "users", "alice"), {
           name: "Alice",
           phone: "",
+          updatedAt: serverTimestamp(),
         })
       );
       await assertFails(
         updateDoc(doc(aliceDb, "users", "alice"), {
           role: "admin",
+          updatedAt: serverTimestamp(),
         })
       );
       await assertFails(
         updateDoc(doc(aliceDb, "users", "alice"), {
           name: "",
+          updatedAt: serverTimestamp(),
         })
       );
       await assertFails(
         updateDoc(doc(aliceDb, "users", "alice"), {
           phone: "+94@77",
+          updatedAt: serverTimestamp(),
+        })
+      );
+      // Missing updatedAt on update (stale updatedAt fails updatedAt == request.time)
+      await assertFails(
+        updateDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice Updated",
+        })
+      );
+      // Non-request.time updatedAt on update
+      await assertFails(
+        updateDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice Updated",
+          updatedAt: Timestamp.fromMillis(1000),
         })
       );
     });
@@ -297,10 +352,12 @@ describe("Firestore security rules", () => {
         await setDoc(doc(db, "users", "alice"), {
           name: "Alice",
           phone: "+94 77 123 4567",
+          updatedAt: serverTimestamp(),
         });
         await setDoc(doc(db, "users", "bob"), {
           name: "Bob",
           phone: "",
+          updatedAt: serverTimestamp(),
         });
       });
 
@@ -318,11 +375,13 @@ describe("Firestore security rules", () => {
         setDoc(doc(adminDb, "users", "charlie"), {
           name: "Charlie",
           phone: "",
+          updatedAt: serverTimestamp(),
         })
       );
       await assertFails(
         updateDoc(doc(adminDb, "users", "alice"), {
           phone: "+94 77 999 9999",
+          updatedAt: serverTimestamp(),
         })
       );
       await assertFails(deleteDoc(doc(adminDb, "users", "alice")));
@@ -333,6 +392,7 @@ describe("Firestore security rules", () => {
         await setDoc(doc(context.firestore(), "users", "alice"), {
           name: "Alice",
           phone: "",
+          updatedAt: serverTimestamp(),
         });
       });
 
@@ -344,11 +404,13 @@ describe("Firestore security rules", () => {
         setDoc(doc(unauthDb, "users", "alice"), {
           name: "Anon",
           phone: "",
+          updatedAt: serverTimestamp(),
         })
       );
       await assertFails(
         updateDoc(doc(unauthDb, "users", "alice"), {
           name: "Anon",
+          updatedAt: serverTimestamp(),
         })
       );
       await assertFails(deleteDoc(doc(unauthDb, "users", "alice")));

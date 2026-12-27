@@ -9,6 +9,7 @@ rules_version = '2';
 // Fields:
 //   - name: string (required, 1..120 chars)
 //   - phone: string (required, <= 32 chars, '' or matches '^\+?[0-9][0-9\s-]{5,30}$')
+//   - updatedAt: timestamp (required, == request.time)
 // Access:
 //   - get: owner or admin
 //   - list: admin only
@@ -138,13 +139,14 @@ service cloud.firestore {
     // ===============================================================
 
     function isValidUserProfile(data) {
-      return hasExactFields(data, ['name', 'phone']) &&
+      return hasExactFields(data, ['name', 'phone', 'updatedAt']) &&
              data.name is string &&
              data.name.size() >= 1 &&
              data.name.size() <= 120 &&
              data.phone is string &&
              data.phone.size() <= 32 &&
-             (data.phone == '' || data.phone.matches('^\\+?[0-9][0-9\\s-]{5,30}$'));
+             (data.phone == '' || data.phone.matches('^\\+?[0-9][0-9\\s-]{5,30}$')) &&
+             data.updatedAt == request.time;
     }
 
     function isValidClientPhoneUpdate(data) {

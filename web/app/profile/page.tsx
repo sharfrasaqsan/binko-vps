@@ -9,7 +9,7 @@ import {
   updateProfile,
   type User,
 } from "firebase/auth";
-import { doc, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import {
   getFirebaseAuth,
   getFirebaseDb,
@@ -158,6 +158,7 @@ export default function ProfilePage() {
       await setDoc(doc(db, "users", user.uid), {
         name: cleanName,
         phone: cleanPhone,
+        updatedAt: serverTimestamp(),
       });
       await updateProfile(user, { displayName: cleanName });
       setSaveSuccess("Profile saved.");
