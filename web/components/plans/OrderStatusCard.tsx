@@ -1,4 +1,8 @@
-import type { OrderDoc, OrderStatus } from "@/components/plans/types";
+import {
+  formatOrderSummary,
+  type OrderDoc,
+  type OrderStatus,
+} from "@/components/plans/types";
 
 interface OrderStatusCardProps {
   order: OrderDoc;
@@ -78,9 +82,7 @@ export function OrderStatusCard({ order, hasOpenOrder }: OrderStatusCardProps) {
         <div>
           <dt className="text-muted">Plan</dt>
           <dd className="font-medium text-foreground">
-            {order.planId ?? "—"} · {order.months ?? "—"}{" "}
-            {order.months === 1 ? "month" : "months"} ·{" "}
-            {order.devices === 2 ? "2 connections" : "1 connection"}
+            {formatOrderSummary(order.planId, order.months, order.devices)}
           </dd>
         </div>
         {typeof order.amount === "number" && (

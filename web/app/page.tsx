@@ -15,6 +15,7 @@ import { ChangePasswordCard } from "@/components/ChangePasswordCard";
 import { DataGauge } from "@/components/DataGauge";
 import { MyConnectionCard } from "@/components/MyConnectionCard";
 import { PaymentHistoryCard } from "@/components/PaymentHistoryCard";
+import { formatPlanName } from "@/components/plans/types";
 
 const BYTES_PER_GB = 1024 ** 3;
 const STALE_THRESHOLD_MS = 30 * 60 * 1000;
@@ -31,6 +32,7 @@ interface ClientRecord {
   download?: number;
   limit?: number;
   expiry?: number;
+  periodStart?: number;
   updatedAt?: Timestamp | null;
 }
 
@@ -208,6 +210,21 @@ export default function DashboardPage() {
       ? Math.ceil(msUntilExpiry / DAY_MS)
       : 0;
 
+  const hasTimedExpiry =
+    typeof record?.expiry === "number" &&
+    record.expiry > 0 &&
+    nowMs !== null;
+  const totalWindowMs =
+    hasTimedExpiry &&
+    typeof record?.periodStart === "number" &&
+    (record.expiry ?? 0) > record.periodStart
+      ? (record.expiry ?? 0) - record.periodStart
+      : 30 * DAY_MS;
+  const timeLeftPct =
+    hasTimedExpiry && msUntilExpiry !== null && msUntilExpiry > 0
+      ? Math.max(2, Math.min(100, Math.round((msUntilExpiry / totalWindowMs) * 100)))
+      : 0;
+
   const v2rayUrl =
     typeof record?.v2rayUrl === "string" ? record.v2rayUrl.trim() : "";
 
@@ -228,7 +245,7 @@ export default function DashboardPage() {
       : "healthy";
 
   const subtitleParts: string[] = [];
-  if (record?.planId) subtitleParts.push(record.planId);
+  if (record?.planId) subtitleParts.push(formatPlanName(record.planId));
   if (typeof record?.devices === "number") {
     subtitleParts.push(
       record.devices === 2 ? "2 connections" : "1 connection"
@@ -454,6 +471,55 @@ export default function DashboardPage() {
                     </div>
                   </dl>
                 </div>
+
+                {hasTimedExpiry && (
+                  <div className="mt-5 rounded-xl bg-surface-subtle p-3.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-muted">
+                        Time left to renew
+                      </span>
+                      <span
+                        className={`font-semibold tabular-nums ${
+                          expiryInfo.isExpired
+                            ? "text-danger-text"
+                            : isExpiringSoon
+                            ? "text-amber-text"
+                            : "text-teal-text"
+                        }`}
+                      >
+                        {expiryInfo.isExpired
+                          ? "Expired"
+                          : `${daysUntilExpiry} ${
+                              daysUntilExpiry === 1 ? "day" : "days"
+                            } left`}
+                      </span>
+                    </div>
+                    <div
+                      className="mt-2 h-2 w-full overflow-hidden rounded-full bg-border"
+                      role="progressbar"
+                      aria-label="Time left to renew"
+                      aria-valuenow={timeLeftPct}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                    >
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          expiryInfo.isExpired
+                            ? "bg-danger"
+                            : isExpiringSoon
+                            ? "bg-amber"
+                            : "bg-teal"
+                        }`}
+                        style={{ width: `${timeLeftPct}%` }}
+                      />
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-muted">
+                      {expiryInfo.isExpired
+                        ? `Expired on ${expiryInfo.label}`
+                        : `Renews / expires on ${expiryInfo.label}`}
+                    </p>
+                  </div>
+                )}
 
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs">
                   <Link

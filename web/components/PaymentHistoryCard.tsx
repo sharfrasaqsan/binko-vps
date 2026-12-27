@@ -10,6 +10,7 @@ import {
   type Timestamp,
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
+import { formatOrderSummary } from "@/components/plans/types";
 
 interface PaymentHistoryItem {
   id: string;
@@ -103,12 +104,10 @@ export function PaymentHistoryCard({ user }: PaymentHistoryCardProps) {
               className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-foreground">
-                  {item.planId ?? "Plan"} · {item.months ?? "—"}{" "}
-                  {item.months === 1 ? "month" : "months"} ·{" "}
-                  {item.devices === 2 ? "2 connections" : "1 connection"}
+                <p className="text-sm font-medium text-foreground">
+                  {formatOrderSummary(item.planId, item.months, item.devices)}
                 </p>
-                <p className="text-xs text-muted">
+                <p className="mt-0.5 text-xs text-muted">
                   {formatDate(item.completedAt ?? item.createdAt)}
                 </p>
               </div>

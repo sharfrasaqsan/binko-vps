@@ -54,6 +54,45 @@ export function formatPlanCopy(
   };
 }
 
+export function inferPlanGb(planId: string | undefined): number | null {
+  if (!planId) return null;
+  if (planId === "unlimited") return 0;
+  const match = planId.match(/^p(\d+)$/i);
+  if (match) return Number(match[1]);
+  return null;
+}
+
+export function formatPlanName(planId: string | undefined, gb?: number): string {
+  const resolvedGb = typeof gb === "number" ? gb : inferPlanGb(planId);
+  if (resolvedGb === 0) return "Unlimited";
+  if (typeof resolvedGb === "number") return `${resolvedGb} GB / 30 days`;
+  return planId ?? "Plan";
+}
+
+export function formatOrderSummary(
+  planId: string | undefined,
+  months: number | undefined,
+  devices: number | undefined,
+  gb?: number
+): string {
+  const resolvedGb = typeof gb === "number" ? gb : inferPlanGb(planId);
+  const connText = devices === 2 ? "2 connections" : "1 connection";
+
+  if (typeof resolvedGb === "number" && typeof months === "number" && months >= 1) {
+    const copy = formatPlanCopy(resolvedGb, months);
+    return copy.subline
+      ? `${copy.headline} (${copy.subline}) · ${connText}`
+      : `${copy.headline} · ${connText}`;
+  }
+
+  const parts: string[] = [formatPlanName(planId, gb)];
+  if (typeof months === "number") {
+    parts.push(`${months} ${months === 1 ? "month" : "months"}`);
+  }
+  parts.push(connText);
+  return parts.join(" · ");
+}
+
 export function computeOrderTotal(
   plan: PlanDoc | null,
   months: 1 | 2 | 3,
