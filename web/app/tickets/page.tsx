@@ -14,9 +14,9 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
-  writeBatch,
 } from "firebase/firestore";
 import {
   getFirebaseAuth,
@@ -147,16 +147,20 @@ export default function ClientTicketsPage() {
   async function handleRefreshVerification() {
     if (!user) return;
     setError(null);
-    await user.reload();
-    await user.getIdToken(true);
-    const refreshed = getFirebaseAuth().currentUser;
-    setUser(refreshed ? refreshed : user);
-    if (refreshed?.emailVerified) {
-      setVerificationNote(null);
-    } else {
-      setVerificationNote(
-        "Email is still not verified. Please open the link in your inbox first."
-      );
+    try {
+      await user.reload();
+      await user.getIdToken(true);
+      const refreshed = getFirebaseAuth().currentUser;
+      setUser(refreshed ? refreshed : user);
+      if (refreshed?.emailVerified) {
+        setVerificationNote(null);
+      } else {
+        setVerificationNote(
+          "Email is still not verified. Please open the link in your inbox first."
+        );
+      }
+    } catch {
+      setError("Could not refresh verification status. Please try again.");
     }
   }
 
@@ -178,7 +182,6 @@ export default function ClientTicketsPage() {
     setCreating(true);
     try {
       const db = getFirebaseDb();
-      const batch = writeBatch(db);
       const ticketRef = doc(collection(db, "tickets"));
       const msgRef = doc(collection(db, "tickets", ticketRef.id, "messages"));
       const customerName = (
@@ -187,7 +190,7 @@ export default function ClientTicketsPage() {
         "Client"
       ).slice(0, 120);
 
-      batch.set(ticketRef, {
+      await setDoc(ticketRef, {
         uid: user.uid,
         customerName,
         customerEmail: (user.email || "").slice(0, 160),
@@ -201,15 +204,13 @@ export default function ClientTicketsPage() {
         lastMessageBy: "client",
       });
 
-      batch.set(msgRef, {
+      await setDoc(msgRef, {
         senderUid: user.uid,
         senderName: customerName,
         senderRole: "client",
         body: cleanMessage,
         createdAt: serverTimestamp(),
       });
-
-      await batch.commit();
       setSubject("");
       setMessage("");
       setCategory("connection");

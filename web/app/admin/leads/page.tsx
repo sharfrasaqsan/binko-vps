@@ -215,7 +215,10 @@ function AdminLeadsContent() {
         <input
           type="search"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setTablePage(0);
+          }}
           placeholder="Search leads by name, contact, source..."
           aria-label="Search leads"
           className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs text-foreground placeholder:text-muted focus:border-brand focus:outline-none sm:max-w-sm"
@@ -269,7 +272,10 @@ function AdminLeadsContent() {
         <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
-            onClick={() => setFilterStatus("all")}
+            onClick={() => {
+              setFilterStatus("all");
+              setTablePage(0);
+            }}
             className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
               filterStatus === "all"
                 ? "bg-brand text-white"
@@ -284,7 +290,10 @@ function AdminLeadsContent() {
               <button
                 key={s.value}
                 type="button"
-                onClick={() => setFilterStatus(s.value)}
+                onClick={() => {
+                  setFilterStatus(s.value);
+                  setTablePage(0);
+                }}
                 className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                   filterStatus === s.value
                     ? "bg-brand text-white"
@@ -576,7 +585,18 @@ function AdminLeadsContent() {
             </thead>
             <tbody className="divide-y divide-border">
               {filtered
-                .slice(tablePage * 15, (tablePage + 1) * 15)
+                .slice(
+                  Math.min(
+                    tablePage,
+                    Math.max(0, Math.ceil(filtered.length / 15) - 1)
+                  ) * 15,
+                  (Math.min(
+                    tablePage,
+                    Math.max(0, Math.ceil(filtered.length / 15) - 1)
+                  ) +
+                    1) *
+                    15
+                )
                 .map((lead) => (
                 <tr key={lead.id} className="hover:bg-surface-subtle/50">
                   <td className="whitespace-nowrap px-4 py-3 font-semibold text-foreground">
@@ -659,7 +679,10 @@ function AdminLeadsContent() {
       )}
       {!loading && viewMode === "table" && (
         <PaginationControls
-          page={tablePage}
+          page={Math.min(
+            tablePage,
+            Math.max(0, Math.ceil(filtered.length / 15) - 1)
+          )}
           totalPages={Math.max(1, Math.ceil(filtered.length / 15))}
           totalItems={filtered.length}
           itemLabel="leads"

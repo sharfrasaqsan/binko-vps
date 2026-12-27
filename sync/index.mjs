@@ -173,7 +173,6 @@ async function main() {
         ? `No clients found with xuiName="${filterXuiName}".`
         : "No documents found in clients collection."
     );
-    return;
   }
 
   let synced = 0;

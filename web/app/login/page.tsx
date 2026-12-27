@@ -14,6 +14,7 @@ import { FirebaseError } from "firebase/app";
 import { getFirebaseAuth, hasFirebaseConfig } from "@/lib/firebase";
 import { BinkoLogo } from "@/components/BinkoLogo";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
+import { PasswordInput } from "@/components/PasswordInput";
 
 function getAuthErrorMessage(err: unknown): string {
   if (err instanceof FirebaseError) {
@@ -56,9 +57,14 @@ export default function LoginPage() {
   useEffect(() => {
     if (!configured) return;
     const auth = getFirebaseAuth();
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
-        router.replace("/");
+        try {
+          const token = await user.getIdTokenResult();
+          router.replace(token.claims.admin === true ? "/admin" : "/");
+        } catch {
+          router.replace("/");
+        }
       } else {
         setCheckingAuth(false);
       }
@@ -220,9 +226,8 @@ export default function LoginPage() {
               >
                 Password
               </label>
-              <input
+              <PasswordInput
                 id="password"
-                type="password"
                 required
                 autoComplete="current-password"
                 value={password}

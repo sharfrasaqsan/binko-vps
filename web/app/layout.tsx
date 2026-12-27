@@ -5,6 +5,7 @@ import {
   Noto_Sans_Sinhala,
   Noto_Sans_Tamil,
 } from "next/font/google";
+import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import "./globals.css";
 
@@ -38,6 +39,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://binko-vps.vercel.app"
+  ),
   title: {
     default: "Dashboard — Binko",
     template: "%s — Binko",
@@ -91,6 +95,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <ServiceWorkerRegistrar />
         {children}
+        <PwaInstallPrompt />
       </body>
     </html>
   );

@@ -17,6 +17,7 @@ import { FirebaseError } from "firebase/app";
 import { getFirebaseAuth, hasFirebaseConfig } from "@/lib/firebase";
 import { BinkoLogo } from "@/components/BinkoLogo";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
+import { PasswordInput } from "@/components/PasswordInput";
 
 function getSignUpErrorMessage(err: unknown): string {
   if (err instanceof FirebaseError) {
@@ -62,9 +63,14 @@ export default function SignUpPage() {
   useEffect(() => {
     if (!configured) return;
     const auth = getFirebaseAuth();
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       if (nextUser?.emailVerified) {
-        router.replace("/plans");
+        try {
+          const token = await nextUser.getIdTokenResult();
+          router.replace(token.claims.admin === true ? "/admin" : "/plans");
+        } catch {
+          router.replace("/plans");
+        }
         return;
       }
       setUser(nextUser);
@@ -125,8 +131,9 @@ export default function SignUpPage() {
     setSubmitting(true);
     try {
       const auth = getFirebaseAuth();
-      await signInWithPopup(auth, new GoogleAuthProvider());
-      router.replace("/plans");
+      const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+      const token = await cred.user.getIdTokenResult();
+      router.replace(token.claims.admin === true ? "/admin" : "/plans");
     } catch (err) {
       setError(getSignUpErrorMessage(err));
     } finally {
@@ -340,9 +347,8 @@ export default function SignUpPage() {
             >
               Password
             </label>
-            <input
+            <PasswordInput
               id="password"
-              type="password"
               required
               minLength={6}
               autoComplete="new-password"
@@ -360,9 +366,8 @@ export default function SignUpPage() {
             >
               Confirm password
             </label>
-            <input
+            <PasswordInput
               id="confirm-password"
-              type="password"
               required
               minLength={6}
               autoComplete="new-password"

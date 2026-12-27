@@ -130,7 +130,10 @@ function AdminTicketsContent({
         <input
           type="search"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(0);
+          }}
           placeholder="Search tickets by subject, customer, or email..."
           aria-label="Search tickets"
           className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs text-foreground placeholder:text-muted focus:border-brand focus:outline-none sm:max-w-sm"
@@ -141,7 +144,10 @@ function AdminTicketsContent({
             <button
               key={s.value}
               type="button"
-              onClick={() => setStatusFilter(s.value)}
+              onClick={() => {
+                setStatusFilter(s.value);
+                setPage(0);
+              }}
               className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                 statusFilter === s.value
                   ? "bg-brand text-white"
@@ -163,7 +169,15 @@ function AdminTicketsContent({
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <div className="space-y-2.5 lg:col-span-5">
-            {filtered.slice(page * 10, (page + 1) * 10).map((t) => {
+            {filtered
+              .slice(
+                Math.min(page, Math.max(0, Math.ceil(filtered.length / 10) - 1)) *
+                  10,
+                (Math.min(page, Math.max(0, Math.ceil(filtered.length / 10) - 1)) +
+                  1) *
+                  10
+              )
+              .map((t) => {
               const active = t.id === selectedId;
               return (
                 <button
@@ -199,7 +213,10 @@ function AdminTicketsContent({
               );
             })}
             <PaginationControls
-              page={page}
+              page={Math.min(
+                page,
+                Math.max(0, Math.ceil(filtered.length / 10) - 1)
+              )}
               totalPages={Math.max(1, Math.ceil(filtered.length / 10))}
               totalItems={filtered.length}
               itemLabel="tickets"

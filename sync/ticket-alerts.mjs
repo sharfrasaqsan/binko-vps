@@ -98,7 +98,14 @@ async function main() {
   for (const docSnap of snap.docs) {
     const ticket = docSnap.data();
     const alertKey = buildTicketAlertKey(ticket);
-    if (!alertKey || ticket.telegramNotifiedKey === alertKey) {
+    if (!alertKey) {
+      skipped += 1;
+      continue;
+    }
+
+    const alertRef = db.collection("ticketAlerts").doc(docSnap.id);
+    const alertSnap = await alertRef.get();
+    if (alertSnap.exists && alertSnap.get("telegramNotifiedKey") === alertKey) {
       skipped += 1;
       continue;
     }
@@ -116,7 +123,7 @@ async function main() {
         console.log(`[dry-run] Would send ticket alert for ${docSnap.id}:\n${text}\n`);
       } else {
         await sendTelegramMessage(botToken, chatId, text);
-        await docSnap.ref.update({
+        await alertRef.set({
           telegramNotifiedKey: alertKey,
           telegramNotifiedAt: FieldValue.serverTimestamp(),
         });

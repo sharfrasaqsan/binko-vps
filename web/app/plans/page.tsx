@@ -69,13 +69,20 @@ export default function PlansPage() {
         return;
       }
       if (!nextUser.emailVerified) {
-        void nextUser.reload().then(async () => {
-          if (auth.currentUser?.emailVerified) {
-            await auth.currentUser.getIdToken(true);
-          }
-          setUser(auth.currentUser);
-          setAuthLoading(false);
-        });
+        void nextUser
+          .reload()
+          .then(async () => {
+            if (auth.currentUser?.emailVerified) {
+              await auth.currentUser.getIdToken(true);
+            }
+            setUser(auth.currentUser ?? nextUser);
+          })
+          .catch(() => {
+            setUser(nextUser);
+          })
+          .finally(() => {
+            setAuthLoading(false);
+          });
         return;
       }
       setUser(nextUser);

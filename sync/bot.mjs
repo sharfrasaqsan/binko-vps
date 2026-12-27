@@ -242,7 +242,7 @@ export async function handleCallbackQuery({
   await tg.editMessageCaption(
     chatId,
     messageId,
-    `${baseCaption}\n\nStatus: ${label}`,
+    `${baseCaption.slice(0, 980)}\n\nStatus: ${label}`,
     { inline_keyboard: [] }
   );
   log.log(`Order orders/${uid} marked ${targetStatus} via Telegram`);
@@ -276,13 +276,20 @@ async function main() {
       for (const update of updates) {
         offset = Math.max(offset, update.update_id + 1);
         if (update.callback_query) {
-          await handleCallbackQuery({
-            callbackQuery: update.callback_query,
-            allowedChatId,
-            db,
-            tg,
-            dryRun,
-          });
+          try {
+            await handleCallbackQuery({
+              callbackQuery: update.callback_query,
+              allowedChatId,
+              db,
+              tg,
+              dryRun,
+            });
+          } catch (cbErr) {
+            const cbMsg = cbErr instanceof Error ? cbErr.message : String(cbErr);
+            if (!cbMsg.includes("message is not modified")) {
+              console.error(`Callback error: ${cbMsg}`);
+            }
+          }
         }
       }
     } catch (err) {

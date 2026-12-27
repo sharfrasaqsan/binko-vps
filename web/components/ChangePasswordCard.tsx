@@ -8,6 +8,7 @@ import {
   type User,
 } from "firebase/auth";
 import { FirebaseError } from "firebase/app";
+import { PasswordInput } from "@/components/PasswordInput";
 
 interface ChangePasswordCardProps {
   user: User;
@@ -142,9 +143,8 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
               >
                 Current password
               </label>
-              <input
+              <PasswordInput
                 id="current-password"
-                type="password"
                 required
                 autoComplete="current-password"
                 value={currentPassword}
@@ -161,9 +161,8 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
             >
               New password
             </label>
-            <input
+            <PasswordInput
               id="new-password"
-              type="password"
               required
               minLength={6}
               autoComplete="new-password"
@@ -180,9 +179,8 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
             >
               Confirm new password
             </label>
-            <input
+            <PasswordInput
               id="confirm-password"
-              type="password"
               required
               minLength={6}
               autoComplete="new-password"

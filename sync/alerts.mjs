@@ -101,9 +101,15 @@ async function resolveUserInfo(auth, db, uid) {
   }
 
   if (name === "Unknown") {
-    const clientSnap = await db.collection("clients").doc(uid).get();
+    const [userSnap, clientSnap] = await Promise.all([
+      db.collection("users").doc(uid).get(),
+      db.collection("clients").doc(uid).get(),
+    ]);
+    const profileName = userSnap.get("name");
     const clientName = clientSnap.get("name");
-    if (typeof clientName === "string" && clientName.trim()) {
+    if (typeof profileName === "string" && profileName.trim()) {
+      name = profileName.trim();
+    } else if (typeof clientName === "string" && clientName.trim()) {
       name = clientName.trim();
     }
   }
