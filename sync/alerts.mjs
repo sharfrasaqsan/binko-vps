@@ -127,16 +127,28 @@ async function resolvePlanAmount(db, planId, months, devices) {
   return base + (devices === 2 ? extraDevicePrice * months : 0);
 }
 
-function formatCaption({ uid, name, email, planId, months, devices, amount }) {
+function formatCaption({
+  uid,
+  name,
+  email,
+  planId,
+  ispPackage,
+  months,
+  devices,
+  amount,
+  paymentReference,
+}) {
   return [
     "New Binko order (pending)",
     `Name: ${name}`,
     `Email: ${email}`,
     `UID: ${uid}`,
     `Plan: ${planId}`,
+    ...(ispPackage ? [`ISP: ${ispPackage}`] : []),
     `Duration: ${months} ${months === 1 ? "month" : "months"}`,
     `Connections: ${devices}`,
     `Amount: Rs ${amount}`,
+    ...(paymentReference ? [`Ref: ${paymentReference}`] : []),
   ].join("\n");
 }
 
@@ -173,6 +185,8 @@ async function main() {
   for (const doc of pendingDocs) {
     const uid = doc.id;
     const planId = doc.get("planId");
+    const ispPackage = doc.get("ispPackage");
+    const paymentReference = doc.get("paymentReference");
     const months = doc.get("months");
     const rawDevices = doc.get("devices");
     const devices = rawDevices === 2 ? 2 : 1;
@@ -188,7 +202,17 @@ async function main() {
         resolvePlanAmount(db, planId, months, devices),
       ]);
 
-      const caption = formatCaption({ uid, name, email, planId, months, devices, amount });
+      const caption = formatCaption({
+        uid,
+        name,
+        email,
+        planId,
+        ispPackage,
+        months,
+        devices,
+        amount,
+        paymentReference,
+      });
       const createdAtMs = doc.get("createdAt")?.toMillis?.() ?? 0;
       const replyMarkup = buildInitialKeyboard(uid, createdAtMs);
 

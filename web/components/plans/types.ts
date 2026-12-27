@@ -18,9 +18,11 @@ export type OrderStatus =
 export interface OrderDoc {
   uid?: string;
   planId?: string;
+  ispPackage?: string;
   months?: number;
   devices?: number;
   amount?: number;
+  paymentReference?: string;
   status?: OrderStatus;
   error?: string;
   createdAt?: Timestamp | null;

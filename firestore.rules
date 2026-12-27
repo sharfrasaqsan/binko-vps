@@ -6,7 +6,13 @@ rules_version = '2';
 //
 // Collection: clients
 // Document ID: {uid} (matches Firebase Auth UID)
-// Access: Read-only (get) by owner; get and list by admin; owner list and all writes denied (managed by backend script)
+// Fields:
+//   - phone: string (optional, <= 32 chars, admin-editable only)
+// Access: Read-only (get) by owner; get and list by admin; admin may update only 'phone'; create and delete denied (managed by backend script)
+//
+// Collection: serverStats
+// Document ID: {monthId}
+// Access: Read-only (get and list) by admin; all writes denied (managed by backend/Admin SDK)
 //
 // Collection: plans
 // Document ID: {planId}
@@ -17,8 +23,10 @@ rules_version = '2';
 // Fields:
 //   - uid: string (required, must equal document {uid})
 //   - planId: string (required, 1..128 chars, no '/', must exist in plans/{planId})
+//   - ispPackage: string (required, 1..120 chars)
 //   - months: int (required, 1..3)
 //   - devices: int (required, 1 or 2)
+//   - paymentReference: string (required, 4..32 chars, matches '^[A-Z0-9-]+$')
 //   - slipPublicId: string (required, <= 512 chars, must match '^slips/' + uid + '/.+')
 //   - status: string (required, 'pending' on client create/update; admin may transition 'pending' -> 'approved' | 'rejected')
 //   - createdAt: timestamp (required)
@@ -53,7 +61,7 @@ rules_version = '2';
 // Fields:
 //   - uid: string (required, == request.auth.uid on create, immutable)
 //   - customerName: string (required, <= 120 chars, immutable)
-//   - customerEmail: string (required, <= 160 chars, immutable)
+//   - customerEmail: string (required, <= 160 chars, == request.auth.token.email on create, immutable)
 //   - subject: string (required, 1..160 chars, immutable)
 //   - category: string (required, 'connection' | 'billing' | 'account' | 'other', immutable)
 //   - priority: string (required, 'low' | 'normal' | 'high')
@@ -64,7 +72,7 @@ rules_version = '2';
 //   - lastMessageBy: string (required, 'client' on create and owner update; 'client' | 'admin' on admin update)
 // Access:
 //   - read: admin or owner (resource.data.uid == request.auth.uid)
-//   - create: authenticated owner
+//   - create: authenticated owner with verified email and matching customerEmail
 //   - update: admin or owner (restricted field diffs & values)
 //   - delete: denied
 //
@@ -119,8 +127,14 @@ service cloud.firestore {
     // Domain Validators
     // ===============================================================
 
+    function isValidClientPhoneUpdate(data) {
+      return data.diff(resource.data).affectedKeys().hasOnly(['phone']) &&
+             data.phone is string &&
+             data.phone.size() <= 32;
+    }
+
     function isValidOrder(data, uid) {
-      return hasExactFields(data, ['uid', 'planId', 'months', 'devices', 'slipPublicId', 'status', 'createdAt']) &&
+      return hasExactFields(data, ['uid', 'planId', 'ispPackage', 'months', 'devices', 'paymentReference', 'slipPublicId', 'status', 'createdAt']) &&
              data.uid is string &&
              data.uid == uid &&
              data.status == 'pending' &&
@@ -134,6 +148,13 @@ service cloud.firestore {
              data.planId.size() <= 128 &&
              !data.planId.matches('.*/.*') &&
              exists(/databases/$(database)/documents/plans/$(data.planId)) &&
+             data.ispPackage is string &&
+             data.ispPackage.size() >= 1 &&
+             data.ispPackage.size() <= 120 &&
+             data.paymentReference is string &&
+             data.paymentReference.size() >= 4 &&
+             data.paymentReference.size() <= 32 &&
+             data.paymentReference.matches('^[A-Z0-9-]+$') &&
              data.slipPublicId is string &&
              data.slipPublicId.size() <= 512 &&
              data.slipPublicId.matches('^slips/' + uid + '/.+') &&
@@ -164,6 +185,8 @@ service cloud.firestore {
              data.customerName.size() <= 120 &&
              data.customerEmail is string &&
              data.customerEmail.size() <= 160 &&
+             request.auth.token.email is string &&
+             data.customerEmail == request.auth.token.email &&
              data.subject is string &&
              data.subject.size() >= 1 &&
              data.subject.size() <= 160 &&
@@ -214,6 +237,12 @@ service cloud.firestore {
     match /clients/{uid} {
       allow get: if isOwner(uid) || isAdmin();
       allow list: if isAdmin();
+      allow create, delete: if false;
+      allow update: if isAdmin() && isValidClientPhoneUpdate(request.resource.data);
+    }
+
+    match /serverStats/{monthId} {
+      allow read: if isAdmin();
       allow write: if false;
     }
 
@@ -259,7 +288,7 @@ service cloud.firestore {
     match /tickets/{ticketId} {
       allow read: if isAdmin() ||
                      (isAuthenticated() && resource.data.uid == request.auth.uid);
-      allow create: if isAuthenticated() &&
+      allow create: if isEmailVerified() &&
                        isValidTicketCreate(request.resource.data);
       allow update: if (isAdmin() && isValidTicketAdminUpdate(request.resource.data)) ||
                        (isAuthenticated() &&

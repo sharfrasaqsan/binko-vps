@@ -69,6 +69,81 @@ async function fetchClientTraffic(baseUrl, basePath, token, xuiName) {
   return parseTrafficPayload(payload, xuiName);
 }
 
+function buildInboundsListUrl(baseUrl, basePath) {
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const cleanPath = normalizeBasePath(basePath);
+  return `${cleanBase}${cleanPath}/panel/api/inbounds/list`;
+}
+
+async function fetchInboundsTotalBytes(baseUrl, basePath, token) {
+  const url = buildInboundsListUrl(baseUrl, basePath);
+  const res = await fetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} ${res.statusText} for inbounds/list`);
+  }
+
+  const payload = await res.json();
+  if (!payload || payload.success !== true || !Array.isArray(payload.obj)) {
+    throw new Error("Invalid inbounds/list response from panel");
+  }
+
+  let total = 0;
+  for (const inbound of payload.obj) {
+    const up = typeof inbound?.up === "number" && Number.isFinite(inbound.up) ? inbound.up : 0;
+    const down = typeof inbound?.down === "number" && Number.isFinite(inbound.down) ? inbound.down : 0;
+    total += up + down;
+  }
+  return total;
+}
+
+async function syncServerBandwidth(baseUrl, basePath, token, db) {
+  const monthKey = new Date().toISOString().slice(0, 7);
+  const rawTotalBytes = await fetchInboundsTotalBytes(baseUrl, basePath, token);
+  const statsRef = db.collection("serverStats").doc(monthKey);
+  const snap = await statsRef.get();
+
+  const prevUsed = snap.exists && typeof snap.get("usedBytes") === "number" ? snap.get("usedBytes") : 0;
+  const prevRaw = snap.exists ? snap.get("lastRawTotalBytes") : null;
+  const delta =
+    typeof prevRaw === "number" && Number.isFinite(prevRaw)
+      ? rawTotalBytes >= prevRaw
+        ? rawTotalBytes - prevRaw
+        : rawTotalBytes
+      : 0;
+  const nextUsedBytes = prevUsed + delta;
+
+  if (DRY_RUN) {
+    console.log(
+      `[dry-run] serverStats/${monthKey}:`,
+      JSON.stringify({
+        month: monthKey,
+        usedBytes: nextUsedBytes,
+        lastRawTotalBytes: rawTotalBytes,
+        delta,
+      })
+    );
+  } else {
+    await statsRef.set(
+      {
+        month: monthKey,
+        usedBytes: nextUsedBytes,
+        lastRawTotalBytes: rawTotalBytes,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+    console.log(`Synced serverStats/${monthKey} (usedBytes=${nextUsedBytes})`);
+  }
+}
+
 function initFirestore(credentialsPath) {
   const serviceAccount = JSON.parse(readFileSync(credentialsPath, "utf8"));
   const app = initializeApp({
@@ -134,6 +209,16 @@ async function main() {
       failed += 1;
       const message = err instanceof Error ? err.message : String(err);
       console.error(`Failed clients/${doc.id} (${xuiName}): ${message}`);
+    }
+  }
+
+  if (!filterXuiName) {
+    try {
+      await syncServerBandwidth(baseUrl, basePath, token, db);
+    } catch (err) {
+      failed += 1;
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`Failed serverStats sync: ${message}`);
     }
   }
 

@@ -2,7 +2,12 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { onAuthStateChanged, signOut, type User } from "firebase/auth";
+import {
+  onAuthStateChanged,
+  sendEmailVerification,
+  signOut,
+  type User,
+} from "firebase/auth";
 import {
   collection,
   doc,
@@ -49,6 +54,8 @@ export default function ClientTicketsPage() {
   const [message, setMessage] = useState("");
   const [creating, setCreating] = useState(false);
   const [togglingStatus, setTogglingStatus] = useState(false);
+  const [verificationNote, setVerificationNote] = useState<string | null>(null);
+  const [resendingVerify, setResendingVerify] = useState(false);
 
   useEffect(() => {
     if (!configured) return;
@@ -109,9 +116,46 @@ export default function ClientTicketsPage() {
     router.replace("/login");
   }
 
+  async function handleResendVerification() {
+    if (!user) return;
+    setError(null);
+    setVerificationNote(null);
+    setResendingVerify(true);
+    try {
+      await sendEmailVerification(user);
+      setVerificationNote(
+        "Verification email sent. Check your inbox, then click Refresh status."
+      );
+    } catch {
+      setError("Could not send verification email. Please try again shortly.");
+    } finally {
+      setResendingVerify(false);
+    }
+  }
+
+  async function handleRefreshVerification() {
+    if (!user) return;
+    setError(null);
+    await user.reload();
+    await user.getIdToken(true);
+    const refreshed = getFirebaseAuth().currentUser;
+    setUser(refreshed ? refreshed : user);
+    if (refreshed?.emailVerified) {
+      setVerificationNote(null);
+    } else {
+      setVerificationNote(
+        "Email is still not verified. Please open the link in your inbox first."
+      );
+    }
+  }
+
   async function handleCreateTicket(e: FormEvent) {
     e.preventDefault();
     if (!user) return;
+    if (!user.emailVerified) {
+      setError("Please verify your email address before opening a support ticket.");
+      return;
+    }
     const cleanSubject = subject.trim();
     const cleanMessage = message.trim();
     if (!cleanSubject || !cleanMessage) {
@@ -213,14 +257,53 @@ export default function ClientTicketsPage() {
           </div>
         )}
 
+        {!user.emailVerified && (
+          <div
+            role="status"
+            className="rounded-2xl border border-amber/40 bg-amber-soft p-4 text-xs text-amber-text"
+          >
+            <p className="font-semibold">
+              Please verify your email address before opening a support ticket.
+            </p>
+            <p className="mt-1 opacity-90">
+              We sent a verification link to{" "}
+              <span className="font-medium">{user.email || "your email"}</span>.
+              Verify your inbox, then refresh your status below.
+            </p>
+            {verificationNote && (
+              <p className="mt-2 font-medium text-foreground">
+                {verificationNote}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={resendingVerify}
+                onClick={handleResendVerification}
+                className="rounded-xl border border-border bg-surface px-3 py-1.5 font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-60"
+              >
+                {resendingVerify ? "Sending..." : "Resend verification email"}
+              </button>
+              <button
+                type="button"
+                onClick={handleRefreshVerification}
+                className="rounded-xl bg-brand px-3 py-1.5 font-semibold text-white transition-colors hover:bg-brand-hover"
+              >
+                Refresh status
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-muted">
             {tickets.length} {tickets.length === 1 ? "ticket" : "tickets"}
           </p>
           <button
             type="button"
+            disabled={!user.emailVerified}
             onClick={() => setShowNew((v) => !v)}
-            className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
+            className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {showNew ? "Cancel" : "+ New ticket"}
           </button>

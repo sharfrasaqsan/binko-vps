@@ -28,6 +28,8 @@ const BANK_DETAILS = {
 interface PaymentAndUploadProps {
   user: User;
   selectedPlan: PlanDoc | null;
+  selectedIspPackage: string;
+  paymentReference: string;
   months: 1 | 2 | 3;
   devices: 1 | 2;
   order: OrderDoc | null;
@@ -37,6 +39,8 @@ interface PaymentAndUploadProps {
 export function PaymentAndUpload({
   user,
   selectedPlan,
+  selectedIspPackage,
+  paymentReference,
   months,
   devices,
   order,
@@ -48,6 +52,7 @@ export function PaymentAndUpload({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
   const [copiedAcc, setCopiedAcc] = useState(false);
+  const [copiedRef, setCopiedRef] = useState(false);
 
   const selectedPrice = computeOrderTotal(selectedPlan, months, devices);
   const hasBankDetails = Boolean(
@@ -67,6 +72,17 @@ export function PaymentAndUpload({
     }
   }
 
+  async function handleCopyReference() {
+    if (!paymentReference) return;
+    try {
+      await navigator.clipboard.writeText(paymentReference);
+      setCopiedRef(true);
+      setTimeout(() => setCopiedRef(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
+
   async function handleSubmitOrder(e: FormEvent) {
     e.preventDefault();
     setSubmitError(null);
@@ -78,6 +94,14 @@ export function PaymentAndUpload({
     }
     if (!selectedPlan) {
       setSubmitError("Please select a plan.");
+      return;
+    }
+    if (!selectedIspPackage) {
+      setSubmitError("Please select an ISP package.");
+      return;
+    }
+    if (!paymentReference) {
+      setSubmitError("Payment reference code is not ready yet. Please try again.");
       return;
     }
     if (
@@ -164,8 +188,10 @@ export function PaymentAndUpload({
       await setDoc(doc(db, "orders", user.uid), {
         uid: user.uid,
         planId: selectedPlan.id,
+        ispPackage: selectedIspPackage,
         months,
         devices,
+        paymentReference,
         slipPublicId: signData.publicId,
         status: "pending",
         createdAt: serverTimestamp(),
@@ -187,11 +213,11 @@ export function PaymentAndUpload({
 
   return (
     <div className="space-y-4">
-      {/* Step 2: Pay */}
+      {/* Step 4: Pay */}
       <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
         <div className="flex items-center gap-2">
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">
-            2
+            4
           </span>
           <h2 className="text-sm font-semibold text-foreground">
             Pay by bank transfer
@@ -201,7 +227,13 @@ export function PaymentAndUpload({
         {selectedPlan && (
           <div className="mt-4 rounded-xl bg-surface-subtle p-3.5 text-sm">
             <div className="flex items-start justify-between gap-3">
-              <span className="text-muted">Selected</span>
+              <span className="text-muted">ISP Package</span>
+              <span className="text-right font-medium text-foreground">
+                {selectedIspPackage}
+              </span>
+            </div>
+            <div className="mt-2 flex items-start justify-between gap-3">
+              <span className="text-muted">Plan</span>
               <div className="text-right">
                 <p className="font-medium text-foreground">
                   {formatPlanCopy(selectedPlan.gb, months).headline} ·{" "}
@@ -224,6 +256,33 @@ export function PaymentAndUpload({
             </div>
           </div>
         )}
+
+        {/* Payment Reference Code */}
+        <div className="mt-4 rounded-xl border border-brand/30 bg-brand-soft/30 p-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                Payment reference code
+              </p>
+              <p className="mt-0.5 font-mono text-base font-bold tracking-wide text-foreground select-all">
+                {paymentReference || "—"}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!paymentReference}
+              onClick={handleCopyReference}
+              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-subtle disabled:opacity-50"
+            >
+              {copiedRef ? "Copied" : "Copy"}
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-muted">
+            Put <strong className="text-foreground">only</strong> this code in
+            your bank transfer remark/reference. Do not write Binko, VPN, or
+            VPS.
+          </p>
+        </div>
 
         {hasBankDetails ? (
           <dl className="mt-4 space-y-2 text-sm">
@@ -276,12 +335,12 @@ export function PaymentAndUpload({
         )}
       </section>
 
-      {/* Step 3: Upload */}
+      {/* Step 5: Upload */}
       {!hasOpenOrder && user.emailVerified && (
         <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
           <div className="flex items-center gap-2">
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">
-              3
+              5
             </span>
             <h2 className="text-sm font-semibold text-foreground">
               Upload payment slip

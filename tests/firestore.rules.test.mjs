@@ -36,8 +36,10 @@ function validOrderData(uid, overrides = {}) {
   return {
     uid,
     planId: "p150",
+    ispPackage: "SLT Zoom (Fibre, 4G, ADSL)",
     months: 1,
     devices: 1,
+    paymentReference: "PAY-7K3M92",
     slipPublicId: `slips/${uid}/slip-123.jpg`,
     status: "pending",
     createdAt: serverTimestamp(),
@@ -128,8 +130,10 @@ describe("Firestore security rules", () => {
       await setDoc(doc(adminDb, "orders", "bob"), {
         uid: "bob",
         planId: "p150",
+        ispPackage: "SLT Zoom (Fibre, 4G, ADSL)",
         months: 1,
         devices: 1,
+        paymentReference: "PAY-7K3M92",
         slipPublicId: "slips/bob/slip-1.jpg",
         status: "pending",
         createdAt: serverTimestamp(),
@@ -177,6 +181,60 @@ describe("Firestore security rules", () => {
         updateDoc(doc(adminDb, "clients", "alice"), { limit: 0 })
       );
       await assertFails(deleteDoc(doc(adminDb, "clients", "alice")));
+    });
+
+    it("allows admin to update only phone on clients/{uid} and denies updating other fields or normal user updates", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+      const bobDb = testEnv.authenticatedContext("bob").firestore();
+
+      await assertSucceeds(
+        updateDoc(doc(adminDb, "clients", "alice"), { phone: "+959123456789" })
+      );
+      const updated = await assertSucceeds(getDoc(doc(adminDb, "clients", "alice")));
+      assert.equal(updated.data().phone, "+959123456789");
+
+      await assertSucceeds(
+        updateDoc(doc(adminDb, "clients", "alice"), { phone: "" })
+      );
+
+      // Admin cannot update other fields alone or alongside phone
+      await assertFails(
+        updateDoc(doc(adminDb, "clients", "alice"), { limit: 0 })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "clients", "alice"), { expiry: 999999999 })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "clients", "alice"), { planId: "p500" })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "clients", "alice"), { devices: 2 })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "clients", "alice"), {
+          phone: "+959123456789",
+          limit: 0,
+        })
+      );
+
+      // Admin cannot set invalid phone type or > 32 chars
+      await assertFails(
+        updateDoc(doc(adminDb, "clients", "alice"), { phone: 959123456789 })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "clients", "alice"), { phone: "1".repeat(33) })
+      );
+
+      // Normal users (owner or non-owner) cannot update clients/{uid}
+      await assertFails(
+        updateDoc(doc(aliceDb, "clients", "alice"), { phone: "+959123456789" })
+      );
+      await assertFails(
+        updateDoc(doc(bobDb, "clients", "alice"), { phone: "+959123456789" })
+      );
     });
 
     it("denies an authenticated user from creating, updating, or deleting documents", async () => {
@@ -352,6 +410,62 @@ describe("Firestore security rules", () => {
         setDoc(
           doc(aliceDb, "orders", "alice"),
           validOrderData("alice", { slipPublicId: "slips/bob/evil.jpg" })
+        )
+      );
+
+      // Missing or invalid ispPackage
+      const withoutIspPackage = validOrderData("alice");
+      delete withoutIspPackage.ispPackage;
+      await assertFails(
+        setDoc(doc(aliceDb, "orders", "alice"), withoutIspPackage)
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "alice"),
+          validOrderData("alice", { ispPackage: "" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "alice"),
+          validOrderData("alice", { ispPackage: "a".repeat(121) })
+        )
+      );
+
+      // Missing or invalid paymentReference
+      const withoutPaymentRef = validOrderData("alice");
+      delete withoutPaymentRef.paymentReference;
+      await assertFails(
+        setDoc(doc(aliceDb, "orders", "alice"), withoutPaymentRef)
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "alice"),
+          validOrderData("alice", { paymentReference: "" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "alice"),
+          validOrderData("alice", { paymentReference: "pay-7k3m92" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "alice"),
+          validOrderData("alice", { paymentReference: "PAY_7K3M92!" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "alice"),
+          validOrderData("alice", { paymentReference: "PAY" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "alice"),
+          validOrderData("alice", { paymentReference: "A".repeat(33) })
         )
       );
     });
@@ -709,8 +823,13 @@ describe("Firestore security rules", () => {
   });
 
   describe("tickets/{ticketId} and messages/{messageId}", () => {
-    it("allows owner to create, read, query, and update their own ticket", async () => {
-      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+    it("allows owner with verified email and matching customerEmail to create, read, query, and update their own ticket", async () => {
+      const aliceDb = testEnv
+        .authenticatedContext("alice", {
+          email_verified: true,
+          email: "alice@example.com",
+        })
+        .firestore();
 
       await assertSucceeds(
         setDoc(doc(aliceDb, "tickets", "t-1"), validTicketData("alice"))
@@ -750,7 +869,12 @@ describe("Firestore security rules", () => {
         );
       });
 
-      const bobDb = testEnv.authenticatedContext("bob").firestore();
+      const bobDb = testEnv
+        .authenticatedContext("bob", {
+          email_verified: true,
+          email: "bob@example.com",
+        })
+        .firestore();
       const unauthDb = testEnv.unauthenticatedContext().firestore();
 
       await assertFails(getDoc(doc(bobDb, "tickets", "t-alice")));
@@ -774,8 +898,61 @@ describe("Firestore security rules", () => {
       );
     });
 
+    it("denies ticket creation when email_verified is false or customerEmail does not match token email", async () => {
+      const unverifiedAliceDb = testEnv
+        .authenticatedContext("alice", {
+          email_verified: false,
+          email: "alice@example.com",
+        })
+        .firestore();
+
+      await assertFails(
+        setDoc(
+          doc(unverifiedAliceDb, "tickets", "t-unverified"),
+          validTicketData("alice", { customerEmail: "alice@example.com" })
+        )
+      );
+
+      const verifiedAliceDb = testEnv
+        .authenticatedContext("alice", {
+          email_verified: true,
+          email: "alice@example.com",
+        })
+        .firestore();
+
+      await assertFails(
+        setDoc(
+          doc(verifiedAliceDb, "tickets", "t-spoof-email"),
+          validTicketData("alice", { customerEmail: "victim@example.com" })
+        )
+      );
+
+      const noEmailTokenDb = testEnv
+        .authenticatedContext("alice", { email_verified: true })
+        .firestore();
+
+      await assertFails(
+        setDoc(
+          doc(noEmailTokenDb, "tickets", "t-no-token-email"),
+          validTicketData("alice", { customerEmail: "alice@example.com" })
+        )
+      );
+
+      await assertSucceeds(
+        setDoc(
+          doc(verifiedAliceDb, "tickets", "t-verified-ok"),
+          validTicketData("alice", { customerEmail: "alice@example.com" })
+        )
+      );
+    });
+
     it("denies invalid ticket creates and unauthorized owner updates", async () => {
-      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+      const aliceDb = testEnv
+        .authenticatedContext("alice", {
+          email_verified: true,
+          email: "alice@example.com",
+        })
+        .firestore();
 
       await assertFails(
         setDoc(
@@ -903,7 +1080,12 @@ describe("Firestore security rules", () => {
       });
 
       const aliceDb = testEnv.authenticatedContext("alice").firestore();
-      const bobDb = testEnv.authenticatedContext("bob").firestore();
+      const bobDb = testEnv
+        .authenticatedContext("bob", {
+          email_verified: true,
+          email: "bob@example.com",
+        })
+        .firestore();
       const adminDb = testEnv
         .authenticatedContext("admin-uid", { email_verified: true, admin: true })
         .firestore();
@@ -989,6 +1171,60 @@ describe("Firestore security rules", () => {
       await assertFails(
         deleteDoc(doc(adminDb, "tickets", "t-alice", "messages", "m-1"))
       );
+    });
+  });
+
+  describe("serverStats/{monthId}", () => {
+    it("allows admin to read serverStats, denies admin writes, and denies normal and unauthenticated users", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), "serverStats", "2026-12"), {
+          monthId: "2026-12",
+          totalRevenue: 15000,
+          activeClients: 42,
+        });
+      });
+
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+      const aliceDb = testEnv
+        .authenticatedContext("alice", { email_verified: true })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      // Admin can read (get & list)
+      const statDoc = await assertSucceeds(
+        getDoc(doc(adminDb, "serverStats", "2026-12"))
+      );
+      assert.equal(statDoc.exists(), true);
+      assert.equal(statDoc.data().totalRevenue, 15000);
+
+      const statList = await assertSucceeds(
+        getDocs(collection(adminDb, "serverStats"))
+      );
+      assert.equal(statList.size, 1);
+
+      // Admin cannot write
+      await assertFails(
+        setDoc(doc(adminDb, "serverStats", "2027-01"), { totalRevenue: 0 })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "serverStats", "2026-12"), { totalRevenue: 99999 })
+      );
+      await assertFails(deleteDoc(doc(adminDb, "serverStats", "2026-12")));
+
+      // Normal user and unauthenticated user cannot read or write
+      for (const db of [aliceDb, unauthDb]) {
+        await assertFails(getDoc(doc(db, "serverStats", "2026-12")));
+        await assertFails(getDocs(collection(db, "serverStats")));
+        await assertFails(
+          setDoc(doc(db, "serverStats", "2027-01"), { totalRevenue: 0 })
+        );
+        await assertFails(
+          updateDoc(doc(db, "serverStats", "2026-12"), { totalRevenue: 1 })
+        );
+        await assertFails(deleteDoc(doc(db, "serverStats", "2026-12")));
+      }
     });
   });
 });

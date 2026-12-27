@@ -211,3 +211,53 @@ node --env-file=.env bot.mjs --dry-run
    sudo systemctl enable --now binko-bot.service
    sudo journalctl -u binko-bot.service -n 50 --no-pager
    ```
+
+## Telegram Ticket Alerts (`ticket-alerts.mjs`, Every 1 Minute)
+
+`ticket-alerts.mjs` sends a one-time Telegram message whenever a client opens a new support ticket or replies to an existing ticket. It is separate from order alerts and never touches `orders`.
+
+Test dry run:
+
+```bash
+cd /opt/binko-sync
+node --env-file=.env ticket-alerts.mjs --dry-run
+```
+
+1. Create `/etc/systemd/system/binko-ticket-alerts.service`:
+
+   ```ini
+   [Unit]
+   Description=Binko Telegram ticket alerts
+   After=network-online.target
+   Wants=network-online.target
+
+   [Service]
+   Type=oneshot
+   WorkingDirectory=/opt/binko-sync
+   EnvironmentFile=/opt/binko-sync/.env
+   ExecStart=/usr/bin/node /opt/binko-sync/ticket-alerts.mjs
+   ```
+
+2. Create `/etc/systemd/system/binko-ticket-alerts.timer`:
+
+   ```ini
+   [Unit]
+   Description=Run Binko ticket alerts every 1 minute
+
+   [Timer]
+   OnBootSec=1min
+   OnUnitActiveSec=1min
+   AccuracySec=15s
+   Persistent=true
+
+   [Install]
+   WantedBy=timers.target
+   ```
+
+3. Enable and start the timer:
+
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now binko-ticket-alerts.timer
+   sudo journalctl -u binko-ticket-alerts.service -n 50 --no-pager
+   ```

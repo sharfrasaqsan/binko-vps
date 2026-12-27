@@ -6,9 +6,11 @@ export interface AdminOrderDoc {
   customerName?: string;
   customerEmail?: string;
   planId?: string;
+  ispPackage?: string;
   months?: number;
   devices?: number;
   amount?: number;
+  paymentReference?: string;
   slipPublicId?: string;
   status?: string;
   error?: string;
@@ -20,6 +22,7 @@ export interface AdminClientDoc {
   id: string;
   name?: string;
   email?: string;
+  phone?: string;
   xuiName?: string;
   v2rayUrl?: string;
   planId?: string;
@@ -71,6 +74,13 @@ export interface TicketMessageDoc {
   senderRole: "client" | "admin";
   body: string;
   createdAt?: Timestamp | null;
+}
+
+export interface ServerBandwidthDoc {
+  month?: string;
+  usedBytes?: number;
+  lastRawTotalBytes?: number;
+  updatedAt?: Timestamp | null;
 }
 
 export function formatAdminDate(ts: Timestamp | null | undefined): string {

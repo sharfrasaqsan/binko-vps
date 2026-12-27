@@ -8,6 +8,7 @@ import {
   doc,
   onSnapshot,
   query,
+  updateDoc,
   where,
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
@@ -31,6 +32,9 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(0);
+  const [phoneInput, setPhoneInput] = useState("");
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneSaved, setPhoneSaved] = useState(false);
 
   useEffect(() => {
     const db = getFirebaseDb();
@@ -40,11 +44,13 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       (snap) => {
         setError(null);
         setNowMs(Date.now());
-        setClient(
-          snap.exists()
-            ? { id: snap.id, ...(snap.data() as Omit<AdminClientDoc, "id">) }
-            : null
-        );
+        if (snap.exists()) {
+          const data = snap.data() as Omit<AdminClientDoc, "id">;
+          setClient({ id: snap.id, ...data });
+          setPhoneInput(data.phone ?? "");
+        } else {
+          setClient(null);
+        }
         setLoading(false);
       },
       () => {
@@ -101,6 +107,24 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       unsubTickets();
     };
   }, [uid]);
+
+  async function handleSavePhone(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setPhoneSaved(false);
+    setSavingPhone(true);
+    try {
+      const db = getFirebaseDb();
+      await updateDoc(doc(db, "clients", uid), {
+        phone: phoneInput.trim().slice(0, 32),
+      });
+      setPhoneSaved(true);
+    } catch {
+      setError("Could not save WhatsApp number.");
+    } finally {
+      setSavingPhone(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -246,6 +270,38 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
               </dd>
             </div>
           </dl>
+
+          <form
+            onSubmit={handleSavePhone}
+            className="mt-5 flex flex-wrap items-end gap-2 border-t border-border pt-4"
+          >
+            <div className="min-w-[200px] flex-1">
+              <label className="block text-[11px] font-medium text-muted">
+                WhatsApp / Phone number
+              </label>
+              <input
+                type="text"
+                maxLength={32}
+                value={phoneInput}
+                onChange={(e) => {
+                  setPhoneInput(e.target.value);
+                  setPhoneSaved(false);
+                }}
+                placeholder="e.g. +94771234567"
+                className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-1.5 text-xs text-foreground focus:border-brand focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={savingPhone}
+              className="rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+            >
+              {savingPhone ? "Saving..." : "Save number"}
+            </button>
+            {phoneSaved && (
+              <span className="text-xs font-medium text-teal-text">Saved</span>
+            )}
+          </form>
 
           {currentOrder && (
             <div className="mt-5 rounded-xl border border-border bg-surface-subtle p-3.5 text-xs">

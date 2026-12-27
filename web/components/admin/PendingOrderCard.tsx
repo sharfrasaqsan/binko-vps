@@ -68,6 +68,22 @@ export function PendingOrderCard({
             {typeof order.amount === "number" ? `Rs ${order.amount}` : "—"}
           </dd>
         </div>
+        {order.ispPackage && (
+          <div className="col-span-2">
+            <dt className="text-muted">ISP Package</dt>
+            <dd className="mt-0.5 font-semibold text-foreground">
+              {order.ispPackage}
+            </dd>
+          </div>
+        )}
+        {order.paymentReference && (
+          <div className="col-span-2">
+            <dt className="text-muted">Payment Ref</dt>
+            <dd className="mt-0.5 font-mono font-semibold text-foreground">
+              {order.paymentReference}
+            </dd>
+          </div>
+        )}
       </dl>
 
       <p className="mt-2.5 text-xs text-muted">
