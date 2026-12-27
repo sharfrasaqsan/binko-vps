@@ -126,17 +126,17 @@ export function OrderStatusCard({ order, hasOpenOrder }: OrderStatusCardProps) {
           </span>
         </div>
         <p className="mt-2 text-sm text-muted">{style.description}</p>
-        <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs">
-          <div>
+        <dl className="mt-3 flex flex-wrap items-start justify-between gap-4 border-t border-border pt-3 text-xs">
+          <div className="min-w-0 flex-1">
             <dt className="text-muted">Plan</dt>
-            <dd className="font-medium text-foreground">
+            <dd className="mt-0.5 font-medium text-foreground">
               {formatOrderSummary(order.planId, order.months, order.devices)}
             </dd>
           </div>
           {typeof order.amount === "number" && (
-            <div>
+            <div className="shrink-0 text-right">
               <dt className="text-muted">Amount</dt>
-              <dd className="font-medium tabular-nums text-foreground">
+              <dd className="mt-0.5 font-semibold tabular-nums text-foreground">
                 Rs {order.amount}
               </dd>
             </div>

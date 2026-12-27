@@ -10,7 +10,7 @@ import {
   type Timestamp,
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
-import { formatOrderSummary } from "@/components/plans/types";
+import { formatPlanName } from "@/components/plans/types";
 
 interface PaymentHistoryItem {
   id: string;
@@ -98,31 +98,47 @@ export function PaymentHistoryCard({ user }: PaymentHistoryCardProps) {
         <p className="mt-3 text-xs text-muted">No completed payments yet.</p>
       ) : (
         <ul className="mt-3 divide-y divide-border">
-          {items.map((item) => (
-            <li
-              key={item.id}
-              className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
-            >
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-foreground">
-                  {formatOrderSummary(item.planId, item.months, item.devices)}
-                </p>
-                <p className="mt-0.5 text-xs text-muted">
-                  {formatDate(item.completedAt ?? item.createdAt)}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                {typeof item.amount === "number" && (
-                  <p className="text-sm font-semibold tabular-nums text-foreground">
-                    Rs {item.amount}
+          {items.map((item) => {
+            const months = item.months;
+            const durationText =
+              typeof months === "number"
+                ? `${months} ${months === 1 ? "month" : "months"} (${months * 30
+                } days)`
+                : null;
+            const connText =
+              item.devices === 2 ? "2 connections" : "1 connection";
+            const details = [durationText, connText]
+              .filter(Boolean)
+              .join(" · ");
+            const dateText = formatDate(item.completedAt ?? item.createdAt);
+
+            return (
+              <li
+                key={item.id}
+                className="flex items-start justify-between gap-4 py-3 first:pt-1 last:pb-0"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground">
+                    {formatPlanName(item.planId)}
                   </p>
-                )}
-                <span className="inline-block rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-medium text-teal-text">
-                  {item.status ?? "completed"}
-                </span>
-              </div>
-            </li>
-          ))}
+                  {details && (
+                    <p className="mt-0.5 text-xs text-muted">{details}</p>
+                  )}
+                  <p className="mt-0.5 text-[11px] text-muted">{dateText}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  {typeof item.amount === "number" && (
+                    <p className="text-sm font-semibold tabular-nums text-foreground">
+                      Rs {item.amount}
+                    </p>
+                  )}
+                  <span className="mt-0.5 inline-block rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-medium text-teal-text">
+                    {item.status ?? "completed"}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
