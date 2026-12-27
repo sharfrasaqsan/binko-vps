@@ -27,12 +27,12 @@ const GUIDES: Record<Lang, LangContent> = {
     dashboardLink: "Open Dashboard for link / QR",
     platforms: {
       android: {
-        appName: "v2rayNG or Hiddify (Google Play)",
+        appName: "NetMod Syna (Google Play)",
         steps: [
-          "Install v2rayNG (or Hiddify) from the Google Play Store.",
+          "Install NetMod Syna from the Google Play Store.",
           "Open your Binko Dashboard, find the My connection card, and tap Copy (or Show QR).",
-          "In v2rayNG, tap the + button at the top right and choose Import config from Clipboard (or Scan QR code).",
-          "Select the imported Binko profile and tap the Connect button at the bottom right.",
+          "Open NetMod, tap the + button at the top right, and choose Import from Clipboard (or Scan QR Code).",
+          "Select the imported Binko profile and tap Connect to start.",
         ],
         note: "Accept the Android VPN permission prompt the first time you connect.",
       },
@@ -47,12 +47,12 @@ const GUIDES: Record<Lang, LangContent> = {
         note: "Tap Allow when iOS asks to add VPN configurations, then authenticate with Face ID or passcode.",
       },
       windows: {
-        appName: "v2rayN or Hiddify (Windows)",
+        appName: "NetMod VPN (Windows)",
         steps: [
-          "Download and open Hiddify or v2rayN on your Windows PC.",
+          "Download and open NetMod on your Windows PC.",
           "Open your Binko Dashboard in your browser, go to My connection, and click Copy.",
-          "In Hiddify, click New Profile → Add from Clipboard (in v2rayN, press Ctrl+V).",
-          "Select the Binko profile and click Connect (enable System Proxy if using v2rayN).",
+          "In NetMod, click + (Add) and choose Import from Clipboard to add your Binko link.",
+          "Select the imported Binko profile and click Connect.",
         ],
         note: "Keep your connection link private and stay within your plan's allowed connections (1 or 2).",
       },
@@ -65,12 +65,12 @@ const GUIDES: Record<Lang, LangContent> = {
     dashboardLink: "இணைப்பு / QR காண டாஷ்போர்டை திறக்கவும்",
     platforms: {
       android: {
-        appName: "v2rayNG அல்லது Hiddify (Google Play)",
+        appName: "NetMod Syna (Google Play)",
         steps: [
-          "Google Play Store-இல் இருந்து v2rayNG (அல்லது Hiddify) செயலியை நிறுவவும்.",
+          "Google Play Store-இல் இருந்து NetMod Syna செயலியை நிறுவவும்.",
           "Binko டாஷ்போர்டை திறந்து, My connection பகுதியில் Copy (அல்லது Show QR) பொத்தானை அழுத்தவும்.",
-          "v2rayNG செயலியில் மேலே வலதுபுறம் உள்ள + ஐ அழுத்தி Import config from Clipboard (அல்லது Scan QR code) என்பதைத் தேர்ந்தெடுக்கவும்.",
-          "சேர்க்கப்பட்ட Binko சுயவிவரத்தைத் தேர்ந்தெடுத்து கீழே உள்ள Connect பொத்தானை அழுத்தவும்.",
+          "NetMod செயலியில் மேலே வலதுபுறம் உள்ள + ஐ அழுத்தி Import from Clipboard (அல்லது Scan QR Code) என்பதைத் தேர்ந்தெடுக்கவும்.",
+          "சேர்க்கப்பட்ட Binko சுயவிவரத்தைத் தேர்ந்தெடுத்து Connect பொத்தானை அழுத்தவும்.",
         ],
         note: "முதல் முறை இணைக்கும்போது Android கேட்கும் VPN அனுமதியை ஏற்கவும்.",
       },
@@ -85,12 +85,12 @@ const GUIDES: Record<Lang, LangContent> = {
         note: "iOS கேட்கும் VPN அனுமதிக்கு Allow அழுத்தி Face ID அல்லது கடவுச்சொல் மூலம் உறுதிப்படுத்தவும்.",
       },
       windows: {
-        appName: "v2rayN அல்லது Hiddify (Windows)",
+        appName: "NetMod VPN (Windows)",
         steps: [
-          "உங்கள் Windows கணினியில் Hiddify அல்லது v2rayN மென்பொருளை பதிவிறக்கி திறக்கவும்.",
+          "உங்கள் Windows கணினியில் NetMod மென்பொருளை பதிவிறக்கி திறக்கவும்.",
           "உலாவியில் Binko டாஷ்போர்டை திறந்து My connection பகுதியில் Copy என்பதைக் கிளிக் செய்யவும்.",
-          "Hiddify-இல் New Profile → Add from Clipboard என்பதைக் கிளிக் செய்யவும் (v2rayN-இல் Ctrl+V அழுத்தவும்).",
-          "Binko சுயவிவரத்தைத் தேர்ந்தெடுத்து Connect என்பதைக் கிளிக் செய்யவும் (v2rayN என்றால் System Proxy-ஐ இயக்கவும்).",
+          "NetMod-இல் + (Add) என்பதைக் கிளிக் செய்து Import from Clipboard வழியாக Binko இணைப்பைச் சேர்க்கவும்.",
+          "சேர்க்கப்பட்ட Binko சுயவிவரத்தைத் தேர்ந்தெடுத்து Connect என்பதைக் கிளிக் செய்யவும்.",
         ],
         note: "உங்கள் இணைப்பை மற்றவர்களுடன் பகிர வேண்டாம்; உங்கள் திட்டத்தில் அனுமதிக்கப்பட்ட இணைப்பு எண்ணிக்கையை (1 அல்லது 2) பின்பற்றவும்.",
       },
@@ -103,12 +103,12 @@ const GUIDES: Record<Lang, LangContent> = {
     dashboardLink: "සබැඳිය / QR සඳහා Dashboard විවෘත කරන්න",
     platforms: {
       android: {
-        appName: "v2rayNG හෝ Hiddify (Google Play)",
+        appName: "NetMod Syna (Google Play)",
         steps: [
-          "Google Play Store වෙතින් v2rayNG (හෝ Hiddify) යෙදුම ස්ථාපනය කරන්න.",
+          "Google Play Store වෙතින් NetMod Syna යෙදුම ස්ථාපනය කරන්න.",
           "Binko Dashboard විවෘත කර, My connection කොටසේ Copy (හෝ Show QR) බොත්තම ඔබන්න.",
-          "v2rayNG හි ඉහළ දකුණු කෙළවරේ + ඔබා Import config from Clipboard (හෝ Scan QR code) තෝරන්න.",
-          "එක් කළ Binko පැතිකඩ තෝරා පහළ ඇති Connect බොත්තම ඔබන්න.",
+          "NetMod හි ඉහළ දකුණු කෙළවරේ + ඔබා Import from Clipboard (හෝ Scan QR Code) තෝරන්න.",
+          "එක් කළ Binko පැතිකඩ තෝරා Connect බොත්තම ඔබන්න.",
         ],
         note: "පළමු වරට සම්බන්ධ වන විට Android මඟින් ඉල්ලන VPN අවසරය අනුමත කරන්න.",
       },
@@ -123,12 +123,12 @@ const GUIDES: Record<Lang, LangContent> = {
         note: "iOS මඟින් VPN සැකසුම් එක් කිරීමට ඉල්ලන විට Allow ඔබා Face ID හෝ passcode මඟින් තහවුරු කරන්න.",
       },
       windows: {
-        appName: "v2rayN හෝ Hiddify (Windows)",
+        appName: "NetMod VPN (Windows)",
         steps: [
-          "ඔබේ Windows පරිගණකයේ Hiddify හෝ v2rayN මෘදුකාංගය බාගත කර විවෘත කරන්න.",
+          "ඔබේ Windows පරිගණකයේ NetMod මෘදුකාංගය බාගත කර විවෘත කරන්න.",
           "බ්‍රවුසරයේ Binko Dashboard විවෘත කර My connection කොටසේ Copy ක්ලික් කරන්න.",
-          "Hiddify හි New Profile → Add from Clipboard ක්ලික් කරන්න (v2rayN හි Ctrl+V ඔබන්න).",
-          "Binko පැතිකඩ තෝරා Connect ක්ලික් කරන්න (v2rayN නම් System Proxy සක්‍රීය කරන්න).",
+          "NetMod හි + (Add) ක්ලික් කර Import from Clipboard තෝරා Binko සබැඳිය එක් කරන්න.",
+          "එක් කළ Binko පැතිකඩ තෝරා Connect ක්ලික් කරන්න.",
         ],
         note: "ඔබේ සම්බන්ධතා සබැඳිය පුද්ගලිකව තබාගන්න සහ ඔබේ සැලැස්මේ අවසර ලත් සම්බන්ධතා ගණන (1 හෝ 2) තුළ රැඳී සිටින්න.",
       },
