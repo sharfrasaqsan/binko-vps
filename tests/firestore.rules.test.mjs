@@ -143,6 +143,218 @@ describe("Firestore security rules", () => {
     await testEnv.cleanup();
   });
 
+  describe("users/{uid}", () => {
+    it("allows owner to create, read, and update their own profile with valid name and phone", async () => {
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+
+      await assertSucceeds(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice",
+          phone: "",
+        })
+      );
+
+      const created = await assertSucceeds(getDoc(doc(aliceDb, "users", "alice")));
+      assert.equal(created.exists(), true);
+      assert.equal(created.data().name, "Alice");
+      assert.equal(created.data().phone, "");
+
+      await assertSucceeds(
+        updateDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice Perera",
+          phone: "+94 77 123 4567",
+        })
+      );
+
+      const updated = await assertSucceeds(getDoc(doc(aliceDb, "users", "alice")));
+      assert.equal(updated.data().name, "Alice Perera");
+      assert.equal(updated.data().phone, "+94 77 123 4567");
+    });
+
+    it("denies owner from reading or writing another user's profile, listing users, or deleting own profile", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), "users", "bob"), {
+          name: "Bob",
+          phone: "+94 77 000 0000",
+        });
+      });
+
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+
+      await assertFails(getDoc(doc(aliceDb, "users", "bob")));
+      await assertFails(getDocs(collection(aliceDb, "users")));
+      await assertFails(
+        setDoc(doc(aliceDb, "users", "bob"), {
+          name: "Alice",
+          phone: "",
+        })
+      );
+      await assertFails(
+        updateDoc(doc(aliceDb, "users", "bob"), {
+          name: "Hacked",
+        })
+      );
+      await assertFails(deleteDoc(doc(aliceDb, "users", "bob")));
+
+      await assertSucceeds(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice",
+          phone: "",
+        })
+      );
+      await assertFails(deleteDoc(doc(aliceDb, "users", "alice")));
+    });
+
+    it("denies extra fields, missing fields, invalid name, and invalid phone on create and update", async () => {
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+
+      // Extra fields
+      await assertFails(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice",
+          phone: "",
+          admin: true,
+        })
+      );
+      await assertFails(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice",
+          phone: "",
+          role: "admin",
+        })
+      );
+      await assertFails(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice",
+          phone: "",
+          email: "alice@example.com",
+        })
+      );
+
+      // Missing required fields
+      await assertFails(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice",
+        })
+      );
+      await assertFails(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          phone: "",
+        })
+      );
+
+      // Invalid name
+      await assertFails(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "",
+          phone: "",
+        })
+      );
+      await assertFails(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "a".repeat(121),
+          phone: "",
+        })
+      );
+
+      // Invalid phone formats and length
+      for (const badPhone of ["abc", "123", "+94@77", "1".repeat(33)]) {
+        await assertFails(
+          setDoc(doc(aliceDb, "users", "alice"), {
+            name: "Alice",
+            phone: badPhone,
+          })
+        );
+      }
+
+      // Seed valid profile and verify invalid updates also fail
+      await assertSucceeds(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice",
+          phone: "",
+        })
+      );
+      await assertFails(
+        updateDoc(doc(aliceDb, "users", "alice"), {
+          role: "admin",
+        })
+      );
+      await assertFails(
+        updateDoc(doc(aliceDb, "users", "alice"), {
+          name: "",
+        })
+      );
+      await assertFails(
+        updateDoc(doc(aliceDb, "users", "alice"), {
+          phone: "+94@77",
+        })
+      );
+    });
+
+    it("allows admin to get and list users, and denies admin from writing another user's profile", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await setDoc(doc(db, "users", "alice"), {
+          name: "Alice",
+          phone: "+94 77 123 4567",
+        });
+        await setDoc(doc(db, "users", "bob"), {
+          name: "Bob",
+          phone: "",
+        });
+      });
+
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+
+      const aliceSnap = await assertSucceeds(getDoc(doc(adminDb, "users", "alice")));
+      assert.equal(aliceSnap.data().name, "Alice");
+
+      const listSnap = await assertSucceeds(getDocs(collection(adminDb, "users")));
+      assert.equal(listSnap.size, 2);
+
+      await assertFails(
+        setDoc(doc(adminDb, "users", "charlie"), {
+          name: "Charlie",
+          phone: "",
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "users", "alice"), {
+          phone: "+94 77 999 9999",
+        })
+      );
+      await assertFails(deleteDoc(doc(adminDb, "users", "alice")));
+    });
+
+    it("denies unauthenticated users all access to users/{uid}", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), "users", "alice"), {
+          name: "Alice",
+          phone: "",
+        });
+      });
+
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      await assertFails(getDoc(doc(unauthDb, "users", "alice")));
+      await assertFails(getDocs(collection(unauthDb, "users")));
+      await assertFails(
+        setDoc(doc(unauthDb, "users", "alice"), {
+          name: "Anon",
+          phone: "",
+        })
+      );
+      await assertFails(
+        updateDoc(doc(unauthDb, "users", "alice"), {
+          name: "Anon",
+        })
+      );
+      await assertFails(deleteDoc(doc(unauthDb, "users", "alice")));
+    });
+  });
+
   describe("clients/{uid}", () => {
     it("allows an authenticated user to read their own document", async () => {
       const aliceDb = testEnv.authenticatedContext("alice").firestore();

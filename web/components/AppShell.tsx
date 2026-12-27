@@ -18,9 +18,21 @@ interface AppShellProps {
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard" },
   { href: "/plans", label: "Plans" },
-  { href: "/tickets", label: "Tickets" },
-  { href: "/guide", label: "Guide" },
+  { href: "/help", label: "Help" },
+  { href: "/profile", label: "Profile" },
 ] as const;
+
+function isNavItemActive(pathname: string, href: string): boolean {
+  if (href === "/help") {
+    return (
+      pathname === "/help" ||
+      pathname === "/guide" ||
+      pathname === "/tickets" ||
+      pathname === "/faq"
+    );
+  }
+  return pathname === href;
+}
 
 function NavIcon({ href }: { href: string }) {
   if (href === "/") {
@@ -40,7 +52,7 @@ function NavIcon({ href }: { href: string }) {
       </svg>
     );
   }
-  if (href === "/tickets") {
+  if (href === "/help") {
     return (
       <svg
         viewBox="0 0 24 24"
@@ -52,11 +64,13 @@ function NavIcon({ href }: { href: string }) {
         className="h-5 w-5"
         aria-hidden="true"
       >
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        <circle cx="12" cy="12" r="10" />
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+        <line x1="12" y1="17" x2="12.01" y2="17" />
       </svg>
     );
   }
-  if (href === "/guide") {
+  if (href === "/profile") {
     return (
       <svg
         viewBox="0 0 24 24"
@@ -68,8 +82,8 @@ function NavIcon({ href }: { href: string }) {
         className="h-5 w-5"
         aria-hidden="true"
       >
-        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+        <circle cx="12" cy="7" r="4" />
       </svg>
     );
   }
@@ -129,7 +143,7 @@ export function AppShell({
 
           <nav aria-label="Main navigation" className="mt-8 space-y-1">
             {NAV_ITEMS.map((item) => {
-              const active = pathname === item.href;
+              const active = isNavItemActive(pathname, item.href);
               return (
                 <Link
                   key={item.href}
@@ -192,7 +206,7 @@ export function AppShell({
           <div className="hidden items-center gap-2 md:flex">
             <ThemeToggle />
             {NAV_ITEMS.map((item) => {
-              const active = pathname === item.href;
+              const active = isNavItemActive(pathname, item.href);
               return (
                 <Link
                   key={item.href}
@@ -239,7 +253,7 @@ export function AppShell({
         className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-surface/95 px-2 py-2 backdrop-blur md:hidden"
       >
         {NAV_ITEMS.map((item) => {
-          const active = pathname === item.href;
+          const active = isNavItemActive(pathname, item.href);
           return (
             <Link
               key={item.href}

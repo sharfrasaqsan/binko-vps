@@ -11,10 +11,8 @@ import {
   hasFirebaseConfig,
 } from "@/lib/firebase";
 import { AppShell } from "@/components/AppShell";
-import { ChangePasswordCard } from "@/components/ChangePasswordCard";
 import { DataGauge } from "@/components/DataGauge";
 import { MyConnectionCard } from "@/components/MyConnectionCard";
-import { PaymentHistoryCard } from "@/components/PaymentHistoryCard";
 import { OrderStatusCard } from "@/components/plans/OrderStatusCard";
 import { formatPlanName, type OrderDoc } from "@/components/plans/types";
 
@@ -598,20 +596,12 @@ export default function DashboardPage() {
                 )}
 
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs">
-                  <div className="flex flex-wrap items-center gap-4">
-                    <Link
-                      href="/guide"
-                      className="font-medium text-muted transition-colors hover:text-foreground"
-                    >
-                      Setup guide (EN / தமிழ் / සිංහල)
-                    </Link>
-                    <Link
-                      href="/tickets"
-                      className="font-medium text-brand-text transition-colors hover:underline"
-                    >
-                      Support tickets →
-                    </Link>
-                  </div>
+                  <Link
+                    href="/help"
+                    className="font-medium text-brand-text transition-colors hover:underline"
+                  >
+                    Help, FAQ &amp; setup guide →
+                  </Link>
                   <Link
                     href={renewHref}
                     className="inline-flex items-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
@@ -624,15 +614,11 @@ export default function DashboardPage() {
           )}
         </div>
 
-        {/* Secondary Column (My Connection + Payment History + Account Security) */}
-        <div className="space-y-4 md:col-span-2 md:grid md:grid-cols-2 md:gap-4 md:space-y-0 lg:col-span-5 lg:block lg:space-y-4">
+        {/* Secondary Column (My Connection) */}
+        <div className="space-y-4 md:col-span-2 lg:col-span-5">
           {docExists && !docLoading && !docError && v2rayUrl && (
             <MyConnectionCard v2rayUrl={v2rayUrl} />
           )}
-
-          {user && <PaymentHistoryCard user={user} />}
-
-          {user && <ChangePasswordCard user={user} />}
         </div>
       </div>
     </AppShell>

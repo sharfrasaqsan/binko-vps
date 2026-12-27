@@ -35,11 +35,25 @@ function extractPhoneDigits(raw: string | undefined): string {
   return digits.length >= 7 ? digits : "";
 }
 
-function findClientPhone(client: AdminClientDoc, leads: LeadDoc[]): string {
+function findClientPhone(
+  client: AdminClientDoc,
+  userProfiles: Record<string, { name?: string; phone?: string }>,
+  leads: LeadDoc[]
+): string {
+  const fromUserProfile = extractPhoneDigits(userProfiles[client.id]?.phone);
+  if (fromUserProfile) return fromUserProfile;
+
   const direct = extractPhoneDigits(client.phone);
   if (direct) return direct;
 
-  const clientName = (client.name || client.xuiName || "").trim().toLowerCase();
+  const clientName = (
+    userProfiles[client.id]?.name ||
+    client.name ||
+    client.xuiName ||
+    ""
+  )
+    .trim()
+    .toLowerCase();
   if (!clientName) return "";
   const matchedLead = leads.find(
     (l) => l.name.trim().toLowerCase() === clientName
@@ -61,6 +75,9 @@ function AdminDashboardContent() {
   const [tickets, setTickets] = useState<TicketDoc[]>([]);
   const [leads, setLeads] = useState<LeadDoc[]>([]);
   const [monthHistory, setMonthHistory] = useState<AdminOrderDoc[]>([]);
+  const [userProfiles, setUserProfiles] = useState<
+    Record<string, { name?: string; phone?: string }>
+  >({});
   const [bandwidth, setBandwidth] = useState<ServerBandwidthDoc | null>(null);
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState<number | null>(null);
@@ -148,6 +165,14 @@ function AdminDashboardContent() {
       }
     );
 
+    const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
+      const map: Record<string, { name?: string; phone?: string }> = {};
+      for (const d of snap.docs) {
+        map[d.id] = d.data() as { name?: string; phone?: string };
+      }
+      setUserProfiles(map);
+    });
+
     return () => {
       unsubOrders();
       unsubClients();
@@ -155,6 +180,7 @@ function AdminDashboardContent() {
       unsubLeads();
       unsubMonthHistory();
       unsubBandwidth();
+      unsubUsers();
     };
   }, []);
 
@@ -355,7 +381,7 @@ function AdminDashboardContent() {
           ) : (
             <ul className="mt-3 divide-y divide-border">
               {expiringSoon.slice(0, 6).map((client) => {
-                const phoneDigits = findClientPhone(client, leads);
+                const phoneDigits = findClientPhone(client, userProfiles, leads);
                 return (
                   <li
                     key={client.id}

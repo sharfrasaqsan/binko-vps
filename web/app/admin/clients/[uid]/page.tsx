@@ -26,6 +26,10 @@ import { formatPlanName } from "@/components/plans/types";
 
 function AdminClientProfileContent({ uid }: { uid: string }) {
   const [client, setClient] = useState<AdminClientDoc | null>(null);
+  const [userProfile, setUserProfile] = useState<{
+    name?: string;
+    phone?: string;
+  } | null>(null);
   const [currentOrder, setCurrentOrder] = useState<AdminOrderDoc | null>(null);
   const [history, setHistory] = useState<AdminOrderDoc[]>([]);
   const [tickets, setTickets] = useState<TicketDoc[]>([]);
@@ -58,6 +62,12 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
         setLoading(false);
       }
     );
+
+    const unsubUser = onSnapshot(doc(db, "users", uid), (snap) => {
+      setUserProfile(
+        snap.exists() ? (snap.data() as { name?: string; phone?: string }) : null
+      );
+    });
 
     const unsubOrder = onSnapshot(doc(db, "orders", uid), (snap) => {
       setCurrentOrder(
@@ -102,6 +112,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
 
     return () => {
       unsubClient();
+      unsubUser();
       unsubOrder();
       unsubHistory();
       unsubTickets();
@@ -182,11 +193,14 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
             ← Back to clients
           </Link>
           <h2 className="mt-1 text-xl font-bold text-foreground">
-            {client.name || client.xuiName || client.id}
+            {userProfile?.name || client.name || client.xuiName || client.id}
           </h2>
           <p className="text-xs text-muted">
             UID: {client.id}
             {client.xuiName ? ` · 3X-UI: ${client.xuiName}` : ""}
+            {(userProfile?.phone || client.phone)
+              ? ` · Phone: ${userProfile?.phone || client.phone}`
+              : ""}
           </p>
         </div>
 

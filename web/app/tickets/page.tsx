@@ -58,6 +58,14 @@ export default function ClientTicketsPage() {
   const [resendingVerify, setResendingVerify] = useState(false);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") {
+      const id = setTimeout(() => setShowNew(true), 0);
+      return () => clearTimeout(id);
+    }
+  }, []);
+
+  useEffect(() => {
     if (!configured) return;
     const auth = getFirebaseAuth();
     const unsub = onAuthStateChanged(auth, async (nextUser) => {

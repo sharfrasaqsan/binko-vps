@@ -4,6 +4,17 @@ rules_version = '2';
 // Assumed Data Model
 // ===============================================================
 //
+// Collection: users
+// Document ID: {uid} (matches Firebase Auth UID)
+// Fields:
+//   - name: string (required, 1..120 chars)
+//   - phone: string (required, <= 32 chars, '' or matches '^\+?[0-9][0-9\s-]{5,30}$')
+// Access:
+//   - get: owner or admin
+//   - list: admin only
+//   - create, update: owner only with valid user profile payload
+//   - delete: denied
+//
 // Collection: clients
 // Document ID: {uid} (matches Firebase Auth UID)
 // Fields:
@@ -126,6 +137,16 @@ service cloud.firestore {
     // Domain Validators
     // ===============================================================
 
+    function isValidUserProfile(data) {
+      return hasExactFields(data, ['name', 'phone']) &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 120 &&
+             data.phone is string &&
+             data.phone.size() <= 32 &&
+             (data.phone == '' || data.phone.matches('^\\+?[0-9][0-9\\s-]{5,30}$'));
+    }
+
     function isValidClientPhoneUpdate(data) {
       return data.diff(resource.data).affectedKeys().hasOnly(['phone']) &&
              data.phone is string &&
@@ -229,6 +250,13 @@ service cloud.firestore {
     // ===============================================================
     // Collection Rules
     // ===============================================================
+
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isOwner(uid) && isValidUserProfile(request.resource.data);
+      allow delete: if false;
+    }
 
     match /clients/{uid} {
       allow get: if isOwner(uid) || isAdmin();
