@@ -134,6 +134,7 @@ async function resolvePlanAmount(db, planId, months, devices) {
 }
 
 function formatCaption({
+  orderId,
   uid,
   name,
   email,
@@ -147,6 +148,7 @@ function formatCaption({
     "New Binko order (pending)",
     `Name: ${name}`,
     `Email: ${email}`,
+    ...(orderId && orderId !== uid ? [`Order ID: ${orderId}`] : []),
     `UID: ${uid}`,
     `Plan: ${planId}`,
     `Duration: ${months} ${months === 1 ? "month" : "months"}`,
@@ -187,7 +189,9 @@ async function main() {
   let failed = 0;
 
   for (const doc of pendingDocs) {
-    const uid = doc.id;
+    const orderId = doc.id;
+    const rawUid = doc.get("uid");
+    const uid = typeof rawUid === "string" && rawUid ? rawUid : doc.id;
     const planId = doc.get("planId");
     const paymentReference = doc.get("paymentReference");
     const months = doc.get("months");
@@ -206,6 +210,7 @@ async function main() {
       ]);
 
       const caption = formatCaption({
+        orderId,
         uid,
         name,
         email,
@@ -216,7 +221,7 @@ async function main() {
         paymentReference,
       });
       const createdAtMs = doc.get("createdAt")?.toMillis?.() ?? 0;
-      const replyMarkup = buildInitialKeyboard(uid, createdAtMs);
+      const replyMarkup = buildInitialKeyboard(orderId, createdAtMs);
 
       if (DRY_RUN) {
         console.log(

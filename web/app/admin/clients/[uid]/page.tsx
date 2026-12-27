@@ -295,6 +295,44 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                 {formatAdminDate(client.updatedAt)}
               </dd>
             </div>
+            <div className="col-span-2 sm:col-span-3">
+              <dt className="text-muted">
+                Connected IPs (
+                {typeof client.connectedIpCount === "number"
+                  ? client.connectedIpCount
+                  : Array.isArray(client.connectedIps)
+                  ? client.connectedIps.length
+                  : 0}{" "}
+                / {client.devices === 2 ? 2 : 1} ·{" "}
+                {Math.max(
+                  0,
+                  (client.devices === 2 ? 2 : 1) -
+                    (typeof client.connectedIpCount === "number"
+                      ? client.connectedIpCount
+                      : Array.isArray(client.connectedIps)
+                      ? client.connectedIps.length
+                      : 0)
+                )}{" "}
+                remaining)
+              </dt>
+              <dd className="mt-1.5">
+                {Array.isArray(client.connectedIps) &&
+                client.connectedIps.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {client.connectedIps.map((entry) => (
+                      <span
+                        key={entry}
+                        className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1 font-mono text-[11px] text-foreground"
+                      >
+                        {entry}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="text-muted">No active IPs recorded yet</span>
+                )}
+              </dd>
+            </div>
           </dl>
 
           <form

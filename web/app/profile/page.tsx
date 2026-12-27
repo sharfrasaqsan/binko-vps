@@ -9,7 +9,15 @@ import {
   updateProfile,
   type User,
 } from "firebase/auth";
-import { doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from "firebase/firestore";
 import {
   getFirebaseAuth,
   getFirebaseDb,
@@ -113,13 +121,33 @@ export default function ProfilePage() {
       }
     });
 
+    let legacyDoc: ClientPlanSnapshot | null = null;
+    let queryDocs: ClientPlanSnapshot[] = [];
+
+    function pickBestClient() {
+      const list = [...queryDocs];
+      if (legacyDoc && !list.length) list.push(legacyDoc);
+      setClientDoc(list[0] ?? null);
+    }
+
+    const unsubClientQuery = onSnapshot(
+      query(collection(db, "clients"), where("uid", "==", user.uid)),
+      (snap) => {
+        setNowMs(Date.now());
+        queryDocs = snap.docs.map((d) => d.data() as ClientPlanSnapshot);
+        pickBestClient();
+      }
+    );
+
     const unsubClient = onSnapshot(doc(db, "clients", user.uid), (snap) => {
       setNowMs(Date.now());
-      setClientDoc(snap.exists() ? (snap.data() as ClientPlanSnapshot) : null);
+      legacyDoc = snap.exists() ? (snap.data() as ClientPlanSnapshot) : null;
+      pickBestClient();
     });
 
     return () => {
       unsubProfile();
+      unsubClientQuery();
       unsubClient();
     };
   }, [configured, user]);

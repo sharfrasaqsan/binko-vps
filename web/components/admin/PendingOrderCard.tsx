@@ -39,7 +39,7 @@ export function PendingOrderCard({
           </p>
         </div>
         <span className="shrink-0 rounded-full bg-amber-soft px-2.5 py-0.5 text-xs font-medium text-amber-text">
-          Pending
+          {order.targetClientId ? "Renewal" : "New connection"}
         </span>
       </div>
 

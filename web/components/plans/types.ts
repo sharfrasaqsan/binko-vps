@@ -16,7 +16,9 @@ export type OrderStatus =
   | "failed";
 
 export interface OrderDoc {
+  id?: string;
   uid?: string;
+  targetClientId?: string;
   planId?: string;
   months?: number;
   devices?: number;

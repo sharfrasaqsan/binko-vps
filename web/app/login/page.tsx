@@ -16,6 +16,15 @@ import { getFirebaseAuth, getFirebaseDb, hasFirebaseConfig } from "@/lib/firebas
 import { BinkoLogo } from "@/components/BinkoLogo";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { PasswordInput } from "@/components/PasswordInput";
+import {
+  hasTurnstileEnabled,
+  TurnstileWidget,
+} from "@/components/TurnstileWidget";
+import {
+  COOLDOWN_SECONDS,
+  MAX_FAILED_ATTEMPTS,
+  verifyHumanToken,
+} from "@/lib/botGuard";
 
 function getAuthErrorMessage(err: unknown): string {
   if (err instanceof FirebaseError) {
@@ -54,6 +63,16 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [honeypot, setHoneypot] = useState("");
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [cooldownLeft, setCooldownLeft] = useState(0);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (cooldownLeft <= 0) return;
+    const id = setTimeout(() => setCooldownLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(id);
+  }, [cooldownLeft]);
 
   useEffect(() => {
     if (!configured) return;
@@ -73,18 +92,50 @@ export default function LoginPage() {
     return () => unsubscribe();
   }, [configured, router]);
 
+  function recordFailure(message: string) {
+    const nextCount = failedAttempts + 1;
+    setFailedAttempts(nextCount);
+    if (nextCount >= MAX_FAILED_ATTEMPTS) {
+      setCooldownLeft(COOLDOWN_SECONDS);
+      setFailedAttempts(0);
+      setError(
+        `Too many failed attempts. Please wait ${COOLDOWN_SECONDS}s before trying again.`
+      );
+    } else {
+      setError(message);
+    }
+  }
+
   async function handleSignIn(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setNotice(null);
+
+    if (honeypot) {
+      setError("Sign-in blocked.");
+      return;
+    }
+    if (cooldownLeft > 0) {
+      setError(`Please wait ${cooldownLeft}s before trying again.`);
+      return;
+    }
+
     setSubmitting(true);
 
     try {
+      if (hasTurnstileEnabled) {
+        const humanErr = await verifyHumanToken(turnstileToken);
+        if (humanErr) {
+          setError(humanErr);
+          return;
+        }
+      }
       const auth = getFirebaseAuth();
       await signInWithEmailAndPassword(auth, email.trim(), password);
+      setFailedAttempts(0);
       router.replace("/");
     } catch (err) {
-      setError(getAuthErrorMessage(err));
+      recordFailure(getAuthErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -217,8 +268,18 @@ export default function LoginPage() {
 
         <form
           onSubmit={resetMode ? handleResetPassword : handleSignIn}
-          className="space-y-4"
+          className="relative space-y-4"
         >
+          <input
+            type="text"
+            name="website"
+            value={honeypot}
+            onChange={(e) => setHoneypot(e.target.value)}
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-[9999px] h-0 w-0 opacity-0"
+          />
           <div>
             <label
               htmlFor="email"
@@ -258,12 +319,16 @@ export default function LoginPage() {
             </div>
           )}
 
+          {!resetMode && <TurnstileWidget onToken={setTurnstileToken} />}
+
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || cooldownLeft > 0}
             className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {submitting
+            {cooldownLeft > 0
+              ? `Wait ${cooldownLeft}s`
+              : submitting
               ? resetMode
                 ? "Sending..."
                 : "Signing in..."

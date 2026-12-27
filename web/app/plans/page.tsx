@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { collection, doc, onSnapshot } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import {
   getFirebaseAuth,
   getFirebaseDb,
@@ -39,8 +39,9 @@ export default function PlansPage() {
   const [plansLoading, setPlansLoading] = useState(true);
   const [plansError, setPlansError] = useState<string | null>(null);
 
-  const [order, setOrder] = useState<OrderDoc | null>(null);
+  const [orders, setOrders] = useState<OrderDoc[]>([]);
   const [orderLoading, setOrderLoading] = useState(true);
+  const [renewClientId, setRenewClientId] = useState<string | null>(null);
   const [clientSub, setClientSub] = useState<ClientSubscription | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
@@ -54,6 +55,9 @@ export default function PlansPage() {
     const id = setTimeout(() => {
       setNowMs(Date.now());
       setPaymentReference(generatePaymentReference());
+      const params = new URLSearchParams(window.location.search);
+      const rc = params.get("renewClientId")?.trim() || null;
+      setRenewClientId(rc);
     }, 0);
     return () => clearTimeout(id);
   }, []);
@@ -150,9 +154,18 @@ export default function PlansPage() {
     if (!configured || !user) return;
     const db = getFirebaseDb();
     const unsubscribe = onSnapshot(
-      doc(db, "orders", user.uid),
+      query(collection(db, "orders"), where("uid", "==", user.uid)),
       (snap) => {
-        setOrder(snap.exists() ? (snap.data() as OrderDoc) : null);
+        const list = snap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<OrderDoc, "id">),
+          }))
+          .sort(
+            (a, b) =>
+              (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
+          );
+        setOrders(list);
         setOrderLoading(false);
       },
       () => {
@@ -163,10 +176,12 @@ export default function PlansPage() {
   }, [configured, user]);
 
   useEffect(() => {
-    if (!configured || !user) return;
+    if (!configured || !user || !renewClientId) {
+      return;
+    }
     const db = getFirebaseDb();
     const unsubscribe = onSnapshot(
-      doc(db, "clients", user.uid),
+      doc(db, "clients", renewClientId),
       (snap) => {
         setClientSub(
           snap.exists() ? (snap.data() as ClientSubscription) : null
@@ -177,7 +192,7 @@ export default function PlansPage() {
       }
     );
     return () => unsubscribe();
-  }, [configured, user]);
+  }, [configured, user, renewClientId]);
 
   async function handleLogout() {
     const auth = getFirebaseAuth();
@@ -236,10 +251,14 @@ export default function PlansPage() {
       : null;
 
   const selectedPlan = plans.find((p) => p.id === effectivePlanId) ?? null;
-  const hasOpenOrder =
-    order !== null &&
-    order.status !== "completed" &&
-    order.status !== "rejected";
+  const openOrRecentOrders = orders.filter(
+    (o) =>
+      o.status === "pending" ||
+      o.status === "approved" ||
+      o.status === "processing" ||
+      o.status === "rejected" ||
+      o.status === "failed"
+  );
 
   return (
     <AppShell
@@ -262,9 +281,30 @@ export default function PlansPage() {
           </div>
         )}
 
-        {!orderLoading && order && (
-          <OrderStatusCard order={order} hasOpenOrder={hasOpenOrder} />
+        {renewClientId && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand/30 bg-brand-soft/30 px-4 py-3 text-xs">
+            <span className="font-medium text-foreground">
+              Renewing existing connection
+            </span>
+            <Link
+              href="/plans"
+              onClick={() => {
+                setRenewClientId(null);
+                setClientSub(null);
+              }}
+              className="font-medium text-brand-text hover:underline"
+            >
+              Order a separate new connection instead →
+            </Link>
+          </div>
         )}
+
+        {!orderLoading &&
+          openOrRecentOrders
+            .slice(0, 3)
+            .map((ord) => (
+              <OrderStatusCard key={ord.id ?? ord.planId} order={ord} />
+            ))}
 
         {plansLoading ? (
           <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
@@ -312,8 +352,10 @@ export default function PlansPage() {
                 paymentReference={paymentReference}
                 months={months}
                 devices={effectiveDevices}
-                order={order}
-                hasOpenOrder={hasOpenOrder}
+                targetClientId={renewClientId}
+                onOrderSubmitted={() =>
+                  setPaymentReference(generatePaymentReference())
+                }
               />
             )}
           </div>

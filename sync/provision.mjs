@@ -264,8 +264,18 @@ export async function processApprovedOrders({
   let failed = 0;
 
   for (const orderDoc of ordersSnap.docs) {
-    const uid = orderDoc.id;
+    const orderId = orderDoc.id;
     const orderData = orderDoc.data();
+    const uid =
+      typeof orderData?.uid === "string" && orderData.uid
+        ? orderData.uid
+        : orderDoc.id;
+    const targetClientId =
+      typeof orderData?.targetClientId === "string" &&
+      orderData.targetClientId.trim()
+        ? orderData.targetClientId.trim()
+        : null;
+    const clientDocId = targetClientId || orderId;
     const planId = orderData?.planId;
     const months = orderData?.months;
     const devices = orderData?.devices === 2 ? 2 : 1;
@@ -308,9 +318,17 @@ export async function processApprovedOrders({
       const amount = basePrice + (devices === 2 ? extraDevicePrice * months : 0);
       resolvedAmount = amount;
 
-      const clientRef = db.collection("clients").doc(uid);
+      const clientRef = db.collection("clients").doc(clientDocId);
       const clientSnap = await clientRef.get();
       const clientData = clientSnap.exists ? clientSnap.data() : null;
+      if (
+        targetClientId &&
+        clientSnap.exists &&
+        clientData?.uid &&
+        clientData.uid !== uid
+      ) {
+        throw new Error("Target subscription does not belong to order user");
+      }
       resolvedClientName =
         typeof clientData?.name === "string" ? clientData.name : null;
 
@@ -396,7 +414,11 @@ export async function processApprovedOrders({
           ? clientData.devices
           : devices;
 
-      const targetXuiName = existingXuiName || `b-${uid.slice(0, 10)}`;
+      const targetXuiName =
+        existingXuiName ||
+        (orderId === uid && !targetClientId
+          ? `b-${uid.slice(0, 10)}`
+          : `b-${uid.slice(0, 8)}-${orderId.slice(0, 6)}`);
 
       let isEarlyUsedUp = false;
       if (isEarlySamePlanRenewal && quotaBytes > 0) {
@@ -508,6 +530,7 @@ export async function processApprovedOrders({
 
       const displayName = await resolveDisplayName(auth, uid, clientData?.name);
       const clientUpdate = {
+        uid,
         xuiName: targetXuiName,
         planId,
         devices: effectiveDevices,
@@ -527,6 +550,8 @@ export async function processApprovedOrders({
       const ts = serverTimestampOrNow(serverTimestamp);
       await db.collection("orderHistory").add({
         ...orderData,
+        orderId,
+        clientId: clientDocId,
         uid,
         amount,
         status: "completed",
@@ -536,13 +561,14 @@ export async function processApprovedOrders({
       await orderDoc.ref.set(
         {
           amount,
+          clientId: clientDocId,
           status: "completed",
           completedAt: ts,
         },
         { merge: true }
       );
 
-      log.log(`Provisioned orders/${uid} -> ${targetXuiName} (${planId}, ${months}m)`);
+      log.log(`Provisioned orders/${orderId} -> clients/${clientDocId} (${targetXuiName}, ${planId}, ${months}m)`);
       processed += 1;
     } catch (err) {
       failed += 1;

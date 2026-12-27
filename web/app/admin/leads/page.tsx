@@ -212,7 +212,18 @@ function AdminLeadsContent() {
   const pipelineItems = useMemo(() => {
     const userMap = new Map(users.map((u) => [u.id, u]));
     const clientMap = new Map(clients.map((c) => [c.id, c]));
-    const orderMap = new Map(orders.map((o) => [o.id, o]));
+    const orderMap = new Map<string, AdminOrderDoc>();
+    for (const o of orders) {
+      const ownerUid = o.uid || o.id;
+      const existing = orderMap.get(ownerUid);
+      if (
+        !existing ||
+        (o.createdAt?.toMillis?.() ?? 0) >
+          (existing.createdAt?.toMillis?.() ?? 0)
+      ) {
+        orderMap.set(ownerUid, o);
+      }
+    }
     const historyByUid = new Map<string, AdminOrderDoc[]>();
 
     for (const h of history) {
@@ -224,8 +235,8 @@ function AdminLeadsContent() {
 
     const uids = new Set<string>([
       ...users.map((u) => u.id),
-      ...clients.map((c) => c.id),
-      ...orders.map((o) => o.id),
+      ...clients.map((c) => c.uid || c.id),
+      ...Array.from(orderMap.keys()),
       ...Array.from(historyByUid.keys()),
     ]);
 

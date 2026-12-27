@@ -4,7 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { doc, onSnapshot, type Timestamp } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  onSnapshot,
+  query,
+  where,
+  type Timestamp,
+} from "firebase/firestore";
 import {
   getFirebaseAuth,
   getFirebaseDb,
@@ -22,11 +29,15 @@ const EXPIRY_WARN_MS = 3 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface ClientRecord {
+  id: string;
+  uid?: string;
   name?: string;
   xuiName?: string;
   v2rayUrl?: string;
   planId?: string;
   devices?: number;
+  connectedIps?: string[];
+  connectedIpCount?: number;
   upload?: number;
   download?: number;
   limit?: number;
@@ -73,10 +84,10 @@ export default function DashboardPage() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(configured);
   const [docLoading, setDocLoading] = useState(true);
-  const [docExists, setDocExists] = useState(false);
-  const [record, setRecord] = useState<ClientRecord | null>(null);
+  const [subscriptions, setSubscriptions] = useState<ClientRecord[]>([]);
+  const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
   const [docError, setDocError] = useState<string | null>(null);
-  const [order, setOrder] = useState<OrderDoc | null>(null);
+  const [orders, setOrders] = useState<OrderDoc[]>([]);
   const [orderLoading, setOrderLoading] = useState(true);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
@@ -122,15 +133,30 @@ export default function DashboardPage() {
     if (!configured || !user) return;
 
     const db = getFirebaseDb();
-    const ref = doc(db, "clients", user.uid);
+    let legacyDoc: ClientRecord | null = null;
+    let queryDocs: ClientRecord[] = [];
 
-    const unsubscribe = onSnapshot(
-      ref,
+    function mergeAndSet() {
+      const map = new Map<string, ClientRecord>();
+      if (legacyDoc) map.set(legacyDoc.id, legacyDoc);
+      for (const item of queryDocs) map.set(item.id, item);
+      const list = Array.from(map.values());
+      setSubscriptions(list);
+      setSelectedSubId((prev) =>
+        prev && list.some((s) => s.id === prev) ? prev : list[0]?.id ?? null
+      );
+      setDocError(null);
+      setDocLoading(false);
+    }
+
+    const unsubQuery = onSnapshot(
+      query(collection(db, "clients"), where("uid", "==", user.uid)),
       (snap) => {
-        setDocError(null);
-        setDocExists(snap.exists());
-        setRecord(snap.exists() ? (snap.data() as ClientRecord) : null);
-        setDocLoading(false);
+        queryDocs = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<ClientRecord, "id">),
+        }));
+        mergeAndSet();
       },
       () => {
         setDocError("Could not load your usage data. Please try again.");
@@ -138,16 +164,41 @@ export default function DashboardPage() {
       }
     );
 
-    return () => unsubscribe();
+    const unsubLegacy = onSnapshot(
+      doc(db, "clients", user.uid),
+      (snap) => {
+        legacyDoc = snap.exists()
+          ? { id: snap.id, ...(snap.data() as Omit<ClientRecord, "id">) }
+          : null;
+        mergeAndSet();
+      },
+      () => {
+        // Ignore legacy doc error if query succeeds
+      }
+    );
+
+    return () => {
+      unsubQuery();
+      unsubLegacy();
+    };
   }, [configured, user]);
 
   useEffect(() => {
     if (!configured || !user) return;
     const db = getFirebaseDb();
     const unsubscribe = onSnapshot(
-      doc(db, "orders", user.uid),
+      query(collection(db, "orders"), where("uid", "==", user.uid)),
       (snap) => {
-        setOrder(snap.exists() ? (snap.data() as OrderDoc) : null);
+        const list = snap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<OrderDoc, "id">),
+          }))
+          .sort(
+            (a, b) =>
+              (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
+          );
+        setOrders(list);
         setOrderLoading(false);
       },
       () => {
@@ -185,6 +236,14 @@ export default function DashboardPage() {
       </main>
     );
   }
+
+  const record =
+    subscriptions.find((s) => s.id === selectedSubId) ??
+    subscriptions[0] ??
+    null;
+  const docExists = record !== null;
+  const openOrders = orders.filter((o) => o.status !== "completed");
+  const primaryOrder = openOrders[0] ?? null;
 
   const isSynced =
     record !== null &&
@@ -245,6 +304,13 @@ export default function DashboardPage() {
   const monthMs = 30 * DAY_MS;
   let nextResetLabel: string | null = null;
   let upcomingResets = 0;
+  let currentPeriodNumber = 1;
+  const upcomingResetPeriods: {
+    periodNumber: number;
+    startLabel: string;
+    endLabel: string;
+  }[] = [];
+
   if (
     hasTimedExpiry &&
     !expiryInfo.isExpired &&
@@ -256,15 +322,24 @@ export default function DashboardPage() {
       0,
       Math.floor((nowMs - record.periodStart) / monthMs)
     );
+    currentPeriodNumber = currentPeriod + 1;
     const nextResetMs = record.periodStart + (currentPeriod + 1) * monthMs;
+    const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
     if (nextResetMs < record.expiry) {
-      nextResetLabel = new Intl.DateTimeFormat(undefined, {
-        dateStyle: "medium",
-      }).format(new Date(nextResetMs));
+      nextResetLabel = dateFmt.format(new Date(nextResetMs));
       upcomingResets = Math.max(
         1,
         Math.ceil((record.expiry - nextResetMs) / monthMs)
       );
+      for (let i = 0; i < upcomingResets; i += 1) {
+        const startMs = nextResetMs + i * monthMs;
+        const endMs = Math.min(record.expiry, startMs + monthMs);
+        upcomingResetPeriods.push({
+          periodNumber: currentPeriodNumber + i + 1,
+          startLabel: dateFmt.format(new Date(startMs)),
+          endLabel: dateFmt.format(new Date(endMs)),
+        });
+      }
     }
   }
   const upcomingTotalBytes = !isUnlimited && limit > 0 ? upcomingResets * limit : 0;
@@ -273,6 +348,7 @@ export default function DashboardPage() {
     typeof record?.v2rayUrl === "string" ? record.v2rayUrl.trim() : "";
 
   const renewParams = new URLSearchParams();
+  if (record?.id) renewParams.set("renewClientId", record.id);
   if (record?.planId) renewParams.set("planId", record.planId);
   if (record?.devices === 1 || record?.devices === 2) {
     renewParams.set("devices", String(record.devices));
@@ -331,13 +407,12 @@ export default function DashboardPage() {
               {docError}
             </section>
           ) : !docExists ? (
-            order && order.status !== "completed" ? (
+            primaryOrder ? (
               <div className="space-y-4">
-                <OrderStatusCard
-                  order={order}
-                  hasOpenOrder={order.status !== "rejected"}
-                />
-                {order.status === "rejected" && (
+                {openOrders.slice(0, 3).map((ord) => (
+                  <OrderStatusCard key={ord.id ?? ord.planId} order={ord} />
+                ))}
+                {primaryOrder.status === "rejected" && (
                   <Link
                     href="/plans"
                     className="inline-flex items-center rounded-xl bg-brand px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
@@ -366,12 +441,9 @@ export default function DashboardPage() {
             )
           ) : !isSynced ? (
             <div className="space-y-4">
-              {order && order.status !== "completed" && (
-                <OrderStatusCard
-                  order={order}
-                  hasOpenOrder={order.status !== "rejected"}
-                />
-              )}
+              {openOrders.slice(0, 3).map((ord) => (
+                <OrderStatusCard key={ord.id ?? ord.planId} order={ord} />
+              ))}
               <section className="animate-fade-up rounded-2xl border border-border bg-surface p-6 shadow-sm">
                 <h2 className="text-base font-semibold text-foreground">
                   Not synced yet
@@ -384,12 +456,39 @@ export default function DashboardPage() {
             </div>
           ) : (
             <>
-              {order && order.status !== "completed" && (
-                <OrderStatusCard
-                  order={order}
-                  hasOpenOrder={order.status !== "rejected"}
-                />
+              {subscriptions.length > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface p-2 shadow-sm">
+                  <div className="flex flex-wrap gap-1.5">
+                    {subscriptions.map((sub, idx) => {
+                      const active = sub.id === record?.id;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => setSelectedSubId(sub.id)}
+                          className={`rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
+                            active
+                              ? "bg-brand text-white"
+                              : "bg-surface-subtle text-muted hover:text-foreground"
+                          }`}
+                        >
+                          Connection {idx + 1} · {formatPlanName(sub.planId)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <Link
+                    href="/plans"
+                    className="px-2 text-xs font-medium text-brand-text hover:underline"
+                  >
+                    + New connection
+                  </Link>
+                </div>
               )}
+
+              {openOrders.slice(0, 3).map((ord) => (
+                <OrderStatusCard key={ord.id ?? ord.planId} order={ord} />
+              ))}
               {isStale && (
                 <div
                   role="status"
@@ -601,52 +700,9 @@ export default function DashboardPage() {
                         : `Plan ends on ${expiryInfo.label}`}
                     </p>
                     {nextResetLabel && (
-                      <div className="mt-3 rounded-xl border border-brand/25 bg-brand-soft/30 p-3 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-foreground">
-                            Data still to come
-                          </span>
-                          <span className="rounded-full bg-brand px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                            {isUnlimited
-                              ? `${upcomingResets} more ${
-                                  upcomingResets === 1 ? "cycle" : "cycles"
-                                }`
-                              : `+${formatGb(upcomingTotalBytes)} upcoming`}
-                          </span>
-                        </div>
-                        <p className="mt-1 leading-relaxed text-muted">
-                          {isUnlimited ? (
-                            <>
-                              Your Unlimited plan continues through{" "}
-                              <strong className="text-foreground">
-                                {expiryInfo.label}
-                              </strong>{" "}
-                              (next 30-day cycle starts{" "}
-                              <strong className="text-foreground">
-                                {nextResetLabel}
-                              </strong>
-                              ).
-                            </>
-                          ) : (
-                            <>
-                              You still have{" "}
-                              <strong className="text-foreground">
-                                {upcomingResets}{" "}
-                                {upcomingResets === 1
-                                  ? "upcoming reset"
-                                  : "upcoming resets"}
-                              </strong>{" "}
-                              ({formatGb(upcomingTotalBytes)} total) before{" "}
-                              {expiryInfo.label}. Next reset on{" "}
-                              <strong className="text-foreground">
-                                {nextResetLabel}
-                              </strong>{" "}
-                              — unused data from this 30-day period expires at
-                              reset.
-                            </>
-                          )}
-                        </p>
-                      </div>
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        Next data reset: {nextResetLabel}
+                      </p>
                     )}
                   </div>
                 )}
@@ -681,6 +737,82 @@ export default function DashboardPage() {
                 </div>
                 </div>
               </section>
+
+              {upcomingResetPeriods.length > 0 && (
+                <section className="animate-fade-up rounded-2xl border border-border bg-surface p-5 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-semibold text-foreground">
+                        30-day data schedule
+                      </h2>
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        Unused data expires at each 30-day reset
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-text">
+                      {isUnlimited
+                        ? `${upcomingResets} more ${
+                            upcomingResets === 1 ? "cycle" : "cycles"
+                          }`
+                        : `+${formatGb(upcomingTotalBytes)} still to come`}
+                    </span>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    {/* Current active period */}
+                    <div className="rounded-xl border border-teal/40 bg-teal-soft/20 p-3 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground">
+                          Period {currentPeriodNumber}
+                        </span>
+                        <span className="rounded-full bg-teal-soft px-2 py-0.5 text-[10px] font-semibold text-teal-text">
+                          Active now
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm font-bold tabular-nums text-foreground">
+                        {isUnlimited
+                          ? "Unlimited"
+                          : `${formatGb(remaining ?? 0)} left`}
+                      </p>
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
+                        <div
+                          className="h-full rounded-full bg-teal"
+                          style={{ width: `${percentLeft}%` }}
+                        />
+                      </div>
+                      <p className="mt-2 text-[11px] text-muted">
+                        Resets {nextResetLabel}
+                      </p>
+                    </div>
+
+                    {/* Upcoming periods */}
+                    {upcomingResetPeriods.map((period) => (
+                      <div
+                        key={period.periodNumber}
+                        className="rounded-xl border border-border bg-surface-subtle p-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">
+                            Period {period.periodNumber}
+                          </span>
+                          <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-muted">
+                            Upcoming
+                          </span>
+                        </div>
+                        <p className="mt-2 text-sm font-bold tabular-nums text-brand-text">
+                          {isUnlimited ? "Unlimited" : `+${formatGb(limit)}`}
+                        </p>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
+                          <div className="h-full w-full rounded-full bg-brand/30" />
+                        </div>
+                        <p className="mt-2 text-[11px] text-muted">
+                          {period.startLabel} – {period.endLabel}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </>
           )}
         </div>
@@ -688,7 +820,14 @@ export default function DashboardPage() {
         {/* Secondary Column (My Connection) */}
         <div className="space-y-4 md:col-span-2 lg:col-span-5">
           {docExists && !docLoading && !docError && v2rayUrl && (
-            <MyConnectionCard v2rayUrl={v2rayUrl} />
+            <MyConnectionCard
+              v2rayUrl={v2rayUrl}
+              devicesAllowed={record?.devices === 2 ? 2 : 1}
+              connectedIps={
+                Array.isArray(record?.connectedIps) ? record.connectedIps : []
+              }
+              connectedIpCount={record?.connectedIpCount}
+            />
           )}
         </div>
       </div>

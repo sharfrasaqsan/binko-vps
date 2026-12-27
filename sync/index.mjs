@@ -19,6 +19,39 @@ function normalizeBasePath(rawPath) {
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }
 
+function buildClientIpsUrl(baseUrl, basePath, xuiName) {
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const cleanPath = normalizeBasePath(basePath);
+  return `${cleanBase}${cleanPath}/panel/api/clients/ips/${encodeURIComponent(xuiName)}`;
+}
+
+async function fetchClientIps(baseUrl, basePath, token, xuiName) {
+  try {
+    const url = buildClientIpsUrl(baseUrl, basePath, xuiName);
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const payload = await res.json();
+    if (!payload || payload.success !== true) return null;
+    const rawList = Array.isArray(payload.obj) ? payload.obj : [];
+    const connectedIps = rawList
+      .map((entry) => (typeof entry === "string" ? entry.trim() : ""))
+      .filter(Boolean);
+    return {
+      connectedIps,
+      connectedIpCount: connectedIps.length,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function buildTrafficUrl(baseUrl, basePath, xuiName) {
   const cleanBase = baseUrl.replace(/\/+$/, "");
   const cleanPath = normalizeBasePath(basePath);
@@ -186,17 +219,24 @@ async function main() {
     }
 
     try {
-      const traffic = await fetchClientTraffic(baseUrl, basePath, token, xuiName.trim());
+      const [traffic, ipInfo] = await Promise.all([
+        fetchClientTraffic(baseUrl, basePath, token, xuiName.trim()),
+        fetchClientIps(baseUrl, basePath, token, xuiName.trim()),
+      ]);
+      const payload = {
+        ...traffic,
+        ...(ipInfo ?? {}),
+      };
 
       if (DRY_RUN) {
         console.log(
           `[dry-run] clients/${doc.id} (${xuiName}):`,
-          JSON.stringify({ ...traffic, updatedAt: "<serverTimestamp>" })
+          JSON.stringify({ ...payload, updatedAt: "<serverTimestamp>" })
         );
       } else {
         await doc.ref.set(
           {
-            ...traffic,
+            ...payload,
             updatedAt: FieldValue.serverTimestamp(),
           },
           { merge: true }

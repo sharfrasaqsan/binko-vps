@@ -417,12 +417,57 @@ describe("Firestore security rules", () => {
     });
   });
 
-  describe("clients/{uid}", () => {
+  describe("clients/{clientId}", () => {
     it("allows an authenticated user to read their own document", async () => {
       const aliceDb = testEnv.authenticatedContext("alice").firestore();
       const snap = await assertSucceeds(getDoc(doc(aliceDb, "clients", "alice")));
       assert.equal(snap.exists(), true);
       assert.equal(snap.data().name, "Alice");
+    });
+
+    it("allows owner to read legacy clients/{uid} and query own clients docs by uid, while denying unfiltered list and other users' clients", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await setDoc(doc(db, "clients", "alice-sub-2"), {
+          uid: "alice",
+          name: "Alice #2",
+          xuiName: "alice2@example.com",
+          upload: 0,
+          download: 0,
+          limit: 1073741824,
+          expiry: 0,
+        });
+        await setDoc(doc(db, "clients", "bob-sub-2"), {
+          uid: "bob",
+          name: "Bob #2",
+          xuiName: "bob2@example.com",
+          upload: 0,
+          download: 0,
+          limit: 1073741824,
+          expiry: 0,
+        });
+      });
+
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+
+      const legacySnap = await assertSucceeds(getDoc(doc(aliceDb, "clients", "alice")));
+      assert.equal(legacySnap.data().name, "Alice");
+
+      const subSnap = await assertSucceeds(getDoc(doc(aliceDb, "clients", "alice-sub-2")));
+      assert.equal(subSnap.data().uid, "alice");
+
+      const ownList = await assertSucceeds(
+        getDocs(query(collection(aliceDb, "clients"), where("uid", "==", "alice")))
+      );
+      assert.equal(ownList.size, 1);
+      assert.equal(ownList.docs[0].id, "alice-sub-2");
+
+      await assertFails(getDocs(collection(aliceDb, "clients")));
+      await assertFails(
+        getDocs(query(collection(aliceDb, "clients"), where("uid", "==", "bob")))
+      );
+      await assertFails(getDoc(doc(aliceDb, "clients", "bob")));
+      await assertFails(getDoc(doc(aliceDb, "clients", "bob-sub-2")));
     });
 
     it("denies an authenticated user from reading another user's document", async () => {
@@ -569,17 +614,109 @@ describe("Firestore security rules", () => {
     });
   });
 
-  describe("orders/{uid}", () => {
-    it("allows a verified user to create and read their own valid pending order", async () => {
+  describe("orders/{orderId}", () => {
+    it("allows a verified user to create multiple pending orders and read/query their own orders", async () => {
       const aliceDb = testEnv
         .authenticatedContext("alice", { email_verified: true })
         .firestore();
 
       await assertSucceeds(
-        setDoc(doc(aliceDb, "orders", "alice"), validOrderData("alice"))
+        setDoc(doc(aliceDb, "orders", "order-1"), validOrderData("alice"))
       );
-      const snap = await assertSucceeds(getDoc(doc(aliceDb, "orders", "alice")));
-      assert.equal(snap.data().status, "pending");
+      await assertSucceeds(
+        setDoc(
+          doc(aliceDb, "orders", "order-2"),
+          validOrderData("alice", { months: 2, devices: 2, paymentReference: "PAY-9X2M11" })
+        )
+      );
+
+      const snap1 = await assertSucceeds(getDoc(doc(aliceDb, "orders", "order-1")));
+      assert.equal(snap1.data().status, "pending");
+      const snap2 = await assertSucceeds(getDoc(doc(aliceDb, "orders", "order-2")));
+      assert.equal(snap2.data().status, "pending");
+
+      const ownOrders = await assertSucceeds(
+        getDocs(query(collection(aliceDb, "orders"), where("uid", "==", "alice")))
+      );
+      assert.equal(ownOrders.size, 2);
+    });
+
+    it("allows verified owner to create a renewal order with valid targetClientId and denies unowned or missing targetClientId", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await setDoc(doc(db, "clients", "alice-sub-2"), {
+          uid: "alice",
+          name: "Alice #2",
+          xuiName: "alice2@example.com",
+          upload: 0,
+          download: 0,
+          limit: 1073741824,
+          expiry: 0,
+        });
+        await setDoc(doc(db, "clients", "bob-sub-2"), {
+          uid: "bob",
+          name: "Bob #2",
+          xuiName: "bob2@example.com",
+          upload: 0,
+          download: 0,
+          limit: 1073741824,
+          expiry: 0,
+        });
+      });
+
+      const aliceDb = testEnv
+        .authenticatedContext("alice", { email_verified: true })
+        .firestore();
+
+      // Legacy clients/{uid} owned by Alice
+      await assertSucceeds(
+        setDoc(
+          doc(aliceDb, "orders", "order-renew-legacy"),
+          validOrderData("alice", { targetClientId: "alice" })
+        )
+      );
+
+      // Multi-subscription clients/{clientId} with uid == "alice"
+      await assertSucceeds(
+        setDoc(
+          doc(aliceDb, "orders", "order-renew-sub"),
+          validOrderData("alice", { targetClientId: "alice-sub-2" })
+        )
+      );
+
+      // Belongs to another user (legacy or multi-sub)
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "order-renew-bob"),
+          validOrderData("alice", { targetClientId: "bob" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "order-renew-bob-sub"),
+          validOrderData("alice", { targetClientId: "bob-sub-2" })
+        )
+      );
+
+      // Nonexistent or invalid targetClientId
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "order-renew-missing"),
+          validOrderData("alice", { targetClientId: "nonexistent-client" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "order-renew-slash"),
+          validOrderData("alice", { targetClientId: "alice/sub" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "order-renew-empty"),
+          validOrderData("alice", { targetClientId: "" })
+        )
+      );
     });
 
     it("denies an unverified user from creating an order", async () => {
@@ -592,13 +729,19 @@ describe("Firestore security rules", () => {
       );
     });
 
-    it("denies reading another user's order or listing orders", async () => {
+    it("denies reading or querying another user's order, unfiltered listing, or spoofing uid", async () => {
       const aliceDb = testEnv
         .authenticatedContext("alice", { email_verified: true })
         .firestore();
 
       await assertFails(getDoc(doc(aliceDb, "orders", "bob")));
       await assertFails(getDocs(collection(aliceDb, "orders")));
+      await assertFails(
+        getDocs(query(collection(aliceDb, "orders"), where("uid", "==", "bob")))
+      );
+      await assertFails(
+        setDoc(doc(aliceDb, "orders", "order-spoof"), validOrderData("bob"))
+      );
     });
 
     it("denies approving an order or setting amount or xuiName", async () => {
@@ -723,64 +866,28 @@ describe("Firestore security rules", () => {
       );
     });
 
-    it("allows updating own order only when old status is completed or rejected", async () => {
+    it("denies normal users from updating their own orders regardless of status", async () => {
       const aliceDb = testEnv
         .authenticatedContext("alice", { email_verified: true })
         .firestore();
 
-      // Seed pending order -> update must fail
-      await testEnv.withSecurityRulesDisabled(async (context) => {
-        await setDoc(
-          doc(context.firestore(), "orders", "alice"),
-          validOrderData("alice", { status: "pending" })
+      for (const status of ["pending", "rejected", "completed"]) {
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await setDoc(
+            doc(context.firestore(), "orders", `order-${status}`),
+            validOrderData("alice", { status })
+          );
+        });
+        await assertFails(
+          setDoc(
+            doc(aliceDb, "orders", `order-${status}`),
+            validOrderData("alice", { months: 2 })
+          )
         );
-      });
-      await assertFails(
-        setDoc(
-          doc(aliceDb, "orders", "alice"),
-          validOrderData("alice", { months: 2 })
-        )
-      );
-
-      // Seed rejected order -> valid update must succeed, but approving or adding amount must fail
-      await testEnv.withSecurityRulesDisabled(async (context) => {
-        await setDoc(
-          doc(context.firestore(), "orders", "alice"),
-          validOrderData("alice", { status: "rejected" })
+        await assertFails(
+          updateDoc(doc(aliceDb, "orders", `order-${status}`), { months: 2 })
         );
-      });
-      await assertFails(
-        setDoc(
-          doc(aliceDb, "orders", "alice"),
-          validOrderData("alice", { status: "approved" })
-        )
-      );
-      await assertFails(
-        setDoc(
-          doc(aliceDb, "orders", "alice"),
-          validOrderData("alice", { amount: 0 })
-        )
-      );
-      await assertSucceeds(
-        setDoc(
-          doc(aliceDb, "orders", "alice"),
-          validOrderData("alice", { months: 2 })
-        )
-      );
-
-      // Seed completed order -> valid update must succeed
-      await testEnv.withSecurityRulesDisabled(async (context) => {
-        await setDoc(
-          doc(context.firestore(), "orders", "alice"),
-          validOrderData("alice", { status: "completed" })
-        );
-      });
-      await assertSucceeds(
-        setDoc(
-          doc(aliceDb, "orders", "alice"),
-          validOrderData("alice", { months: 3 })
-        )
-      );
+      }
     });
 
     it("denies deleting orders and denies signed-out users", async () => {

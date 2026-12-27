@@ -17,10 +17,15 @@ rules_version = '2';
 //   - delete: denied
 //
 // Collection: clients
-// Document ID: {uid} (matches Firebase Auth UID)
+// Document ID: {clientId} (legacy {uid} or generated {clientId} with uid field)
 // Fields:
+//   - uid: string (optional on legacy {uid} docs, required on multi-subscription docs; owner's Firebase Auth UID)
 //   - phone: string (optional, <= 32 chars, admin-editable only)
-// Access: Read-only (get) by owner; get and list by admin; admin may update only 'phone'; create and delete denied (managed by backend script)
+// Access:
+//   - get: admin or owner (clientId == request.auth.uid || resource.data.uid == request.auth.uid)
+//   - list: admin or owner query (resource.data.uid == request.auth.uid)
+//   - update: admin may update only 'phone'
+//   - create, delete: denied (managed by backend script)
 //
 // Collection: serverStats
 // Document ID: {monthId}
@@ -31,23 +36,22 @@ rules_version = '2';
 // Access: Read-only by any authenticated user; all writes denied (managed by owner/admin)
 //
 // Collection: orders
-// Document ID: {uid} (matches Firebase Auth UID; one open order per user)
+// Document ID: {orderId} (multiple orders per user)
 // Fields:
-//   - uid: string (required, must equal document {uid})
+//   - uid: string (required, == request.auth.uid on create)
 //   - planId: string (required, 1..128 chars, no '/', must exist in plans/{planId})
 //   - months: int (required, 1..3)
 //   - devices: int (required, 1 or 2)
 //   - paymentReference: string (required, 4..32 chars, matches '^[A-Z0-9-]+$')
 //   - slipPublicId: string (required, <= 512 chars, must match '^slips/' + uid + '/.+')
-//   - status: string (required, 'pending' on client create/update; admin may transition 'pending' -> 'approved' | 'rejected')
-//   - createdAt: timestamp (required)
+//   - status: string (required, 'pending' on client create; admin may transition 'pending' -> 'approved' | 'rejected')
+//   - createdAt: timestamp (required, == request.time on create)
+//   - targetClientId: string (optional, 1..128 chars, no '/', must exist in clients/{targetClientId} owned by uid; present for renewals)
 // Access:
-//   - get: owner or admin
-//   - list: admin only
+//   - read: owner (resource.data.uid == request.auth.uid) or admin
+//   - create: authenticated user with verified email and valid order payload
+//   - update: admin only (when existing status is 'pending', only 'status' changed to 'approved' or 'rejected')
 //   - delete: denied
-//   - create: owner with verified email, valid order payload
-//   - update: owner with verified email (when existing status is 'completed' or 'rejected', valid order payload)
-//             OR admin (when existing status is 'pending', only 'status' changed to 'approved' or 'rejected')
 //
 // Collection: orderHistory
 // Document ID: {historyId}
@@ -155,8 +159,22 @@ service cloud.firestore {
              data.phone.size() <= 32;
     }
 
+    function isValidOrderTargetClient(data, uid) {
+      return !('targetClientId' in data) ||
+             (data.targetClientId is string &&
+              data.targetClientId.size() >= 1 &&
+              data.targetClientId.size() <= 128 &&
+              !data.targetClientId.matches('.*/.*') &&
+              exists(/databases/$(database)/documents/clients/$(data.targetClientId)) &&
+              (data.targetClientId == uid ||
+               ('uid' in get(/databases/$(database)/documents/clients/$(data.targetClientId)).data &&
+                get(/databases/$(database)/documents/clients/$(data.targetClientId)).data.uid == uid)));
+    }
+
     function isValidOrder(data, uid) {
-      return hasExactFields(data, ['uid', 'planId', 'months', 'devices', 'paymentReference', 'slipPublicId', 'status', 'createdAt']) &&
+      return (hasExactFields(data, ['uid', 'planId', 'months', 'devices', 'paymentReference', 'slipPublicId', 'status', 'createdAt']) ||
+              hasExactFields(data, ['uid', 'planId', 'months', 'devices', 'paymentReference', 'slipPublicId', 'status', 'createdAt', 'targetClientId'])) &&
+             isValidOrderTargetClient(data, uid) &&
              data.uid is string &&
              data.uid == uid &&
              data.status == 'pending' &&
@@ -260,9 +278,12 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    match /clients/{uid} {
-      allow get: if isOwner(uid) || isAdmin();
-      allow list: if isAdmin();
+    match /clients/{clientId} {
+      allow get: if isAdmin() ||
+                    (isAuthenticated() &&
+                     (clientId == request.auth.uid || resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() ||
+                     (isAuthenticated() && resource.data.uid == request.auth.uid);
       allow create, delete: if false;
       allow update: if isAdmin() && isValidClientPhoneUpdate(request.resource.data);
     }
@@ -277,20 +298,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    match /orders/{uid} {
-      allow get: if isOwner(uid) || isAdmin();
-      allow list: if isAdmin();
-      allow create: if isOwner(uid) &&
-                       isEmailVerified() &&
-                       isValidOrder(request.resource.data, uid);
-      allow update: if (isOwner(uid) &&
-                        isEmailVerified() &&
-                        resource.data.status in ['completed', 'rejected'] &&
-                        isValidOrder(request.resource.data, uid)) ||
-                       (isAdmin() &&
-                        resource.data.status == 'pending' &&
-                        request.resource.data.status in ['approved', 'rejected'] &&
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']));
+    match /orders/{orderId} {
+      allow read: if isAdmin() ||
+                     (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow create: if isEmailVerified() &&
+                       isValidOrder(request.resource.data, request.auth.uid);
+      allow update: if isAdmin() &&
+                       resource.data.status == 'pending' &&
+                       request.resource.data.status in ['approved', 'rejected'] &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
       allow delete: if false;
     }
 

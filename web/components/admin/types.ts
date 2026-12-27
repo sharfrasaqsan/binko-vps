@@ -3,6 +3,8 @@ import type { Timestamp } from "firebase/firestore";
 export interface AdminOrderDoc {
   id: string;
   uid?: string;
+  targetClientId?: string;
+  clientId?: string;
   customerName?: string;
   customerEmail?: string;
   planId?: string;
@@ -19,6 +21,7 @@ export interface AdminOrderDoc {
 
 export interface AdminClientDoc {
   id: string;
+  uid?: string;
   name?: string;
   email?: string;
   phone?: string;
@@ -26,6 +29,8 @@ export interface AdminClientDoc {
   v2rayUrl?: string;
   planId?: string;
   devices?: number;
+  connectedIps?: string[];
+  connectedIpCount?: number;
   upload?: number;
   download?: number;
   limit?: number;

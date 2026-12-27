@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,6 +19,17 @@ import { getFirebaseAuth, getFirebaseDb, hasFirebaseConfig } from "@/lib/firebas
 import { BinkoLogo } from "@/components/BinkoLogo";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { PasswordInput } from "@/components/PasswordInput";
+import {
+  hasTurnstileEnabled,
+  TurnstileWidget,
+} from "@/components/TurnstileWidget";
+import {
+  COOLDOWN_SECONDS,
+  isDisposableEmail,
+  MAX_FAILED_ATTEMPTS,
+  MIN_SIGNUP_FILL_MS,
+  verifyHumanToken,
+} from "@/lib/botGuard";
 
 function getSignUpErrorMessage(err: unknown): string {
   if (err instanceof FirebaseError) {
@@ -60,6 +71,21 @@ export default function SignUpPage() {
   const [checkingVerification, setCheckingVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [honeypot, setHoneypot] = useState("");
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [cooldownLeft, setCooldownLeft] = useState(0);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const mountTimeRef = useRef(0);
+
+  useEffect(() => {
+    mountTimeRef.current = Date.now();
+  }, []);
+
+  useEffect(() => {
+    if (cooldownLeft <= 0) return;
+    const id = setTimeout(() => setCooldownLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(id);
+  }, [cooldownLeft]);
 
   useEffect(() => {
     if (!configured) return;
@@ -80,14 +106,48 @@ export default function SignUpPage() {
     return () => unsubscribe();
   }, [configured, router]);
 
+  function recordFailure(message: string) {
+    const nextCount = failedAttempts + 1;
+    setFailedAttempts(nextCount);
+    if (nextCount >= MAX_FAILED_ATTEMPTS) {
+      setCooldownLeft(COOLDOWN_SECONDS);
+      setFailedAttempts(0);
+      setError(
+        `Too many failed attempts. Please wait ${COOLDOWN_SECONDS}s before trying again.`
+      );
+    } else {
+      setError(message);
+    }
+  }
+
   async function handleSignUp(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setNotice(null);
 
+    if (honeypot) {
+      setError("Sign-up blocked.");
+      return;
+    }
+    if (cooldownLeft > 0) {
+      setError(`Please wait ${cooldownLeft}s before trying again.`);
+      return;
+    }
+    if (
+      mountTimeRef.current > 0 &&
+      Date.now() - mountTimeRef.current < MIN_SIGNUP_FILL_MS
+    ) {
+      setError("Please take a moment to review the form and try again.");
+      return;
+    }
+
     const trimmedName = name.trim();
     if (!trimmedName) {
       setError("Please enter your name.");
+      return;
+    }
+    if (isDisposableEmail(email)) {
+      setError("Temporary or disposable email addresses are not allowed.");
       return;
     }
     if (password.length < 6) {
@@ -105,6 +165,13 @@ export default function SignUpPage() {
 
     setSubmitting(true);
     try {
+      if (hasTurnstileEnabled) {
+        const humanErr = await verifyHumanToken(turnstileToken);
+        if (humanErr) {
+          setError(humanErr);
+          return;
+        }
+      }
       const auth = getFirebaseAuth();
       const cred = await createUserWithEmailAndPassword(
         auth,
@@ -123,10 +190,11 @@ export default function SignUpPage() {
         // Non-blocking: profile doc can still be saved later
       }
       await sendEmailVerification(cred.user);
+      setFailedAttempts(0);
       setUser(cred.user);
       setNotice("Verification email sent. Please check your inbox.");
     } catch (err) {
-      setError(getSignUpErrorMessage(err));
+      recordFailure(getSignUpErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -331,7 +399,17 @@ export default function SignUpPage() {
           </div>
         )}
 
-        <form onSubmit={handleSignUp} className="space-y-4">
+        <form onSubmit={handleSignUp} className="relative space-y-4">
+          <input
+            type="text"
+            name="website"
+            value={honeypot}
+            onChange={(e) => setHoneypot(e.target.value)}
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-[9999px] h-0 w-0 opacity-0"
+          />
           <div>
             <label
               htmlFor="name"
@@ -437,12 +515,18 @@ export default function SignUpPage() {
             </span>
           </label>
 
+          <TurnstileWidget onToken={setTurnstileToken} />
+
           <button
             type="submit"
-            disabled={submitting || !acceptedTerms}
+            disabled={submitting || !acceptedTerms || cooldownLeft > 0}
             className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {submitting ? "Creating account..." : "Create account"}
+            {cooldownLeft > 0
+              ? `Wait ${cooldownLeft}s`
+              : submitting
+              ? "Creating account..."
+              : "Create account"}
           </button>
         </form>
 

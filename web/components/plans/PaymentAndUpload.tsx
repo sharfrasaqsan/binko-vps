@@ -2,12 +2,11 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
-import { doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { collection, doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
 import {
   computeOrderTotal,
   formatPlanCopy,
-  type OrderDoc,
   type PlanDoc,
 } from "@/components/plans/types";
 
@@ -31,8 +30,8 @@ interface PaymentAndUploadProps {
   paymentReference: string;
   months: 1 | 2 | 3;
   devices: 1 | 2;
-  order: OrderDoc | null;
-  hasOpenOrder: boolean;
+  targetClientId?: string | null;
+  onOrderSubmitted?: () => void;
 }
 
 export function PaymentAndUpload({
@@ -41,8 +40,8 @@ export function PaymentAndUpload({
   paymentReference,
   months,
   devices,
-  order,
-  hasOpenOrder,
+  targetClientId = null,
+  onOrderSubmitted,
 }: PaymentAndUploadProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -96,14 +95,6 @@ export function PaymentAndUpload({
     }
     if (!paymentReference) {
       setSubmitError("Payment reference code is not ready yet. Please try again.");
-      return;
-    }
-    if (
-      order !== null &&
-      order.status !== "completed" &&
-      order.status !== "rejected"
-    ) {
-      setSubmitError("You already have an open order.");
       return;
     }
     if (!file) {
@@ -179,7 +170,7 @@ export function PaymentAndUpload({
       }
 
       const db = getFirebaseDb();
-      await setDoc(doc(db, "orders", user.uid), {
+      await setDoc(doc(collection(db, "orders")), {
         uid: user.uid,
         planId: selectedPlan.id,
         months,
@@ -188,12 +179,14 @@ export function PaymentAndUpload({
         slipPublicId: signData.publicId,
         status: "pending",
         createdAt: serverTimestamp(),
+        ...(targetClientId ? { targetClientId } : {}),
       });
 
       setFile(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
+      onOrderSubmitted?.();
       setSubmitSuccess("Order submitted! We will review your slip shortly.");
     } catch (err) {
       setSubmitError(
@@ -323,7 +316,7 @@ export function PaymentAndUpload({
       </section>
 
       {/* Step 5: Upload */}
-      {!hasOpenOrder && user.emailVerified && (
+      {user.emailVerified && (
         <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
           <div className="flex items-center gap-2">
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">

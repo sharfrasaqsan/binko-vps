@@ -6,7 +6,6 @@ import {
 
 interface OrderStatusCardProps {
   order: OrderDoc;
-  hasOpenOrder: boolean;
 }
 
 function getOrderStatusStyle(status: OrderStatus | undefined): {
@@ -64,7 +63,7 @@ function getOrderStatusStyle(status: OrderStatus | undefined): {
   }
 }
 
-export function OrderStatusCard({ order, hasOpenOrder }: OrderStatusCardProps) {
+export function OrderStatusCard({ order }: OrderStatusCardProps) {
   const style = getOrderStatusStyle(order.status);
   const trimmedError = order.error?.trim() ?? "";
   const rejectionReason =
@@ -152,11 +151,6 @@ export function OrderStatusCard({ order, hasOpenOrder }: OrderStatusCardProps) {
             <span className="font-semibold">Reason: </span>
             {rejectionReason}
           </div>
-        )}
-        {hasOpenOrder && (
-          <p className="mt-3 text-xs font-medium text-muted">
-            You cannot place another order while this order is open.
-          </p>
         )}
       </div>
     </section>
