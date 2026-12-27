@@ -640,4 +640,118 @@ describe("provision.mjs", () => {
     assert.equal(Object.keys(db._dump("orderHistory")).length, 0);
     assert.equal(db._dump("clients").paiduser.lastResetPeriod, 0);
   });
+
+  it("sends one Telegram message when an order fails and continues provisioning if Telegram fails", async () => {
+    const now = 1_700_000_000_000;
+    const db = createInMemoryFirestore({
+      plans: {
+        p150: { gb: 150, prices: { 1: 250 } },
+        p500: { gb: 500, prices: { 1: 500 } },
+      },
+      clients: {
+        failUser: {
+          name: "Dan",
+          xuiName: "b-failUser12",
+          planId: "p150",
+          paidUntil: now + 5 * 24 * 60 * 60 * 1000,
+        },
+      },
+      orders: {
+        failUser: {
+          uid: "failUser",
+          planId: "p500",
+          months: 1,
+          devices: 1,
+          slipPublicId: "slips/failUser/s1",
+          status: "approved",
+        },
+        okUser: {
+          uid: "okUser123456",
+          customerName: "Eva",
+          planId: "p150",
+          months: 1,
+          devices: 1,
+          slipPublicId: "slips/okUser123456/s1",
+          status: "approved",
+        },
+      },
+    });
+    const panel = createMockPanel();
+    const sentMessages = [];
+
+    const res1 = await processApprovedOrders({
+      db,
+      auth: { async getUser() { return { displayName: "Eva" }; } },
+      xui: panel.xui,
+      inboundId: 1,
+      now,
+      serverTimestamp: () => "TS",
+      notifyFailure: async (text) => {
+        sentMessages.push(text);
+      },
+      log: silentLog,
+    });
+
+    assert.equal(res1.failed, 1);
+    assert.equal(res1.processed, 1);
+    assert.equal(sentMessages.length, 1);
+    assert.match(sentMessages[0], /Customer: Dan/);
+    assert.match(sentMessages[0], /Plan: p500/);
+    assert.match(sentMessages[0], /Amount: Rs 500/);
+    assert.match(sentMessages[0], /Error: Cannot switch to a different plan/);
+    assert.equal(db._dump("orders").okUser.status, "completed");
+
+    // Telegram error must not stop provisioning of other orders
+    const db2 = createInMemoryFirestore({
+      plans: {
+        p150: { gb: 150, prices: { 1: 250 } },
+        p500: { gb: 500, prices: { 1: 500 } },
+      },
+      clients: {
+        failUser: {
+          name: "Dan",
+          xuiName: "b-failUser12",
+          planId: "p150",
+          paidUntil: now + 5 * 24 * 60 * 60 * 1000,
+        },
+      },
+      orders: {
+        failUser: {
+          uid: "failUser",
+          planId: "p500",
+          months: 1,
+          devices: 1,
+          slipPublicId: "slips/failUser/s1",
+          status: "approved",
+        },
+        okUser: {
+          uid: "okUser123456",
+          planId: "p150",
+          months: 1,
+          devices: 1,
+          slipPublicId: "slips/okUser123456/s1",
+          status: "approved",
+        },
+      },
+    });
+    const panel2 = createMockPanel();
+
+    const res2 = await processApprovedOrders({
+      db: db2,
+      auth: { async getUser() { return { displayName: "Eva" }; } },
+      xui: panel2.xui,
+      inboundId: 1,
+      now,
+      serverTimestamp: () => "TS",
+      notifyFailure: async () => {
+        throw new Error("Telegram API down");
+      },
+      log: silentLog,
+    });
+
+    assert.equal(res2.failed, 1);
+    assert.equal(res2.processed, 1);
+    assert.equal(db2._dump("orders").failUser.status, "failed");
+    assert.equal(db2._dump("orders").okUser.status, "completed");
+  });
 });

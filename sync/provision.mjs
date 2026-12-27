@@ -177,6 +177,73 @@ function serverTimestampOrNow(serverTimestampFn) {
     : FieldValue.serverTimestamp();
 }
 
+export async function sendTelegramMessage(
+  botToken,
+  chatId,
+  text,
+  fetchImpl = fetch
+) {
+  const res = await fetchImpl(
+    `https://api.telegram.org/bot${botToken}/sendMessage`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }
+  );
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.ok) {
+    const desc =
+      typeof body?.description === "string" ? body.description : res.statusText;
+    throw new Error(`Telegram sendMessage failed (${res.status}): ${desc}`);
+  }
+}
+
+async function notifyOrderFailed({
+  notifyFailure,
+  auth,
+  uid,
+  orderData,
+  clientName,
+  planId,
+  amount,
+  errorMessage,
+  log,
+}) {
+  if (typeof notifyFailure !== "function") return;
+  try {
+    const resolvedName =
+      (typeof clientName === "string" && clientName.trim()) ||
+      (typeof orderData?.customerName === "string" &&
+        orderData.customerName.trim()) ||
+      (await resolveDisplayName(auth, uid, null)) ||
+      uid;
+    const planLabel = typeof planId === "string" && planId ? planId : "Unknown";
+    const resolvedAmount =
+      typeof amount === "number"
+        ? amount
+        : typeof orderData?.amount === "number"
+        ? orderData.amount
+        : null;
+    const amountLabel =
+      resolvedAmount !== null ? `Rs ${resolvedAmount}` : "Unknown";
+
+    const text = [
+      "Binko provisioning failed",
+      `Customer: ${resolvedName}`,
+      `Plan: ${planLabel}`,
+      `Amount: ${amountLabel}`,
+      `Error: ${errorMessage}`,
+    ].join("\n");
+
+    await notifyFailure(text);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    log.error(`Failed to send Telegram failure alert for orders/${uid}: ${msg}`);
+  }
+}
+
 export async function processApprovedOrders({
   db,
   auth,
@@ -185,6 +252,7 @@ export async function processApprovedOrders({
   dryRun = false,
   now = Date.now(),
   serverTimestamp = () => FieldValue.serverTimestamp(),
+  notifyFailure = null,
   log = console,
 }) {
   const ordersSnap = await db
@@ -201,6 +269,8 @@ export async function processApprovedOrders({
     const planId = orderData?.planId;
     const months = orderData?.months;
     const devices = orderData?.devices === 2 ? 2 : 1;
+    let resolvedAmount = null;
+    let resolvedClientName = null;
 
     try {
       if (
@@ -236,10 +306,13 @@ export async function processApprovedOrders({
       }
 
       const amount = basePrice + (devices === 2 ? extraDevicePrice * months : 0);
+      resolvedAmount = amount;
 
       const clientRef = db.collection("clients").doc(uid);
       const clientSnap = await clientRef.get();
       const clientData = clientSnap.exists ? clientSnap.data() : null;
+      resolvedClientName =
+        typeof clientData?.name === "string" ? clientData.name : null;
 
       const existingXuiName =
         typeof clientData?.xuiName === "string" && clientData.xuiName.trim()
@@ -266,6 +339,17 @@ export async function processApprovedOrders({
             { status: "failed", error: msg },
             { merge: true }
           );
+          await notifyOrderFailed({
+            notifyFailure,
+            auth,
+            uid,
+            orderData,
+            clientName: resolvedClientName,
+            planId,
+            amount: resolvedAmount,
+            errorMessage: msg,
+            log,
+          });
         }
         failed += 1;
         continue;
@@ -291,6 +375,17 @@ export async function processApprovedOrders({
             { status: "failed", error: msg },
             { merge: true }
           );
+          await notifyOrderFailed({
+            notifyFailure,
+            auth,
+            uid,
+            orderData,
+            clientName: resolvedClientName,
+            planId,
+            amount: resolvedAmount,
+            errorMessage: msg,
+            log,
+          });
         }
         failed += 1;
         continue;
@@ -457,6 +552,17 @@ export async function processApprovedOrders({
         await orderDoc.ref
           .set({ status: "failed", error: message }, { merge: true })
           .catch(() => {});
+        await notifyOrderFailed({
+          notifyFailure,
+          auth,
+          uid,
+          orderData,
+          clientName: resolvedClientName,
+          planId,
+          amount: resolvedAmount,
+          errorMessage: message,
+          log,
+        });
       }
     }
   }
@@ -558,6 +664,12 @@ async function main() {
 
   const { auth, db } = initFirebase(credentialsPath);
   const xui = createXuiClient({ baseUrl, basePath, token });
+  const telegramBotToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const telegramChatId = process.env.TELEGRAM_CHAT_ID?.trim() || "";
+  const notifyFailure =
+    telegramBotToken && telegramChatId
+      ? (text) => sendTelegramMessage(telegramBotToken, telegramChatId, text)
+      : null;
 
   const orderResult = await processApprovedOrders({
     db,
@@ -565,6 +677,7 @@ async function main() {
     xui,
     inboundId,
     dryRun,
+    notifyFailure,
   });
 
   const resetResult = await processPeriodicResets({
