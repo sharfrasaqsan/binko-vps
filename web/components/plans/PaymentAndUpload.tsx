@@ -28,7 +28,6 @@ const BANK_DETAILS = {
 interface PaymentAndUploadProps {
   user: User;
   selectedPlan: PlanDoc | null;
-  selectedIspPackage: string;
   paymentReference: string;
   months: 1 | 2 | 3;
   devices: 1 | 2;
@@ -39,7 +38,6 @@ interface PaymentAndUploadProps {
 export function PaymentAndUpload({
   user,
   selectedPlan,
-  selectedIspPackage,
   paymentReference,
   months,
   devices,
@@ -94,10 +92,6 @@ export function PaymentAndUpload({
     }
     if (!selectedPlan) {
       setSubmitError("Please select a plan.");
-      return;
-    }
-    if (!selectedIspPackage) {
-      setSubmitError("Please select an ISP package.");
       return;
     }
     if (!paymentReference) {
@@ -188,7 +182,6 @@ export function PaymentAndUpload({
       await setDoc(doc(db, "orders", user.uid), {
         uid: user.uid,
         planId: selectedPlan.id,
-        ispPackage: selectedIspPackage,
         months,
         devices,
         paymentReference,
@@ -227,12 +220,6 @@ export function PaymentAndUpload({
         {selectedPlan && (
           <div className="mt-4 rounded-xl bg-surface-subtle p-3.5 text-sm">
             <div className="flex items-start justify-between gap-3">
-              <span className="text-muted">ISP Package</span>
-              <span className="text-right font-medium text-foreground">
-                {selectedIspPackage}
-              </span>
-            </div>
-            <div className="mt-2 flex items-start justify-between gap-3">
               <span className="text-muted">Plan</span>
               <div className="text-right">
                 <p className="font-medium text-foreground">

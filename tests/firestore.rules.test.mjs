@@ -36,7 +36,6 @@ function validOrderData(uid, overrides = {}) {
   return {
     uid,
     planId: "p150",
-    ispPackage: "SLT Zoom (Fibre, 4G, ADSL)",
     months: 1,
     devices: 1,
     paymentReference: "PAY-7K3M92",
@@ -130,7 +129,6 @@ describe("Firestore security rules", () => {
       await setDoc(doc(adminDb, "orders", "bob"), {
         uid: "bob",
         planId: "p150",
-        ispPackage: "SLT Zoom (Fibre, 4G, ADSL)",
         months: 1,
         devices: 1,
         paymentReference: "PAY-7K3M92",
@@ -410,25 +408,6 @@ describe("Firestore security rules", () => {
         setDoc(
           doc(aliceDb, "orders", "alice"),
           validOrderData("alice", { slipPublicId: "slips/bob/evil.jpg" })
-        )
-      );
-
-      // Missing or invalid ispPackage
-      const withoutIspPackage = validOrderData("alice");
-      delete withoutIspPackage.ispPackage;
-      await assertFails(
-        setDoc(doc(aliceDb, "orders", "alice"), withoutIspPackage)
-      );
-      await assertFails(
-        setDoc(
-          doc(aliceDb, "orders", "alice"),
-          validOrderData("alice", { ispPackage: "" })
-        )
-      );
-      await assertFails(
-        setDoc(
-          doc(aliceDb, "orders", "alice"),
-          validOrderData("alice", { ispPackage: "a".repeat(121) })
         )
       );
 

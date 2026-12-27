@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { ISP_GROUPS, type IspKey } from "@/components/plans/ispPackages";
 import {
   DURATIONS,
   computeOrderTotal,
@@ -12,14 +10,12 @@ import {
 interface PlanSelectorProps {
   plans: PlanDoc[];
   selectedPlanId: string | null;
-  selectedIspPackage: string;
   months: 1 | 2 | 3;
   devices: 1 | 2;
   lockedPlanId?: string | null;
   lockedDevices?: 1 | 2 | null;
   lockMessage?: string | null;
   onSelectPlan: (id: string) => void;
-  onSelectIspPackage: (pkgId: string) => void;
   onSelectMonths: (months: 1 | 2 | 3) => void;
   onSelectDevices: (devices: 1 | 2) => void;
 }
@@ -27,101 +23,29 @@ interface PlanSelectorProps {
 export function PlanSelector({
   plans,
   selectedPlanId,
-  selectedIspPackage,
   months,
   devices,
   lockedPlanId = null,
   lockedDevices = null,
   lockMessage = null,
   onSelectPlan,
-  onSelectIspPackage,
   onSelectMonths,
   onSelectDevices,
 }: PlanSelectorProps) {
-  const [activeIsp, setActiveIsp] = useState<IspKey>("slt");
-  const currentGroup =
-    ISP_GROUPS.find((g) => g.key === activeIsp) ?? ISP_GROUPS[0];
-
   return (
     <div className="space-y-4">
-      {/* Step 1: Choose ISP Package & Data Plan */}
+      {/* Step 1: Choose data plan */}
       <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
         <div className="flex items-center gap-2">
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">
             1
           </span>
           <h2 className="text-sm font-semibold text-foreground">
-            Choose ISP package &amp; data plan
+            Choose data plan
           </h2>
         </div>
 
-        <p className="mt-1 text-xs text-muted">
-          Select your ISP add-on package (SG Server · P2P/Torrent restricted).
-        </p>
-
-        {/* ISP Tabs */}
-        <div
-          role="tablist"
-          aria-label="ISP selection"
-          className="mt-3 flex flex-wrap gap-1.5"
-        >
-          {ISP_GROUPS.map((group) => {
-            const active = group.key === activeIsp;
-            return (
-              <button
-                key={group.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveIsp(group.key)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                  active
-                    ? "bg-brand text-white"
-                    : "border border-border bg-surface-subtle text-muted hover:text-foreground"
-                }`}
-              >
-                {group.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* ISP Packages */}
-        <div className="mt-3 space-y-2">
-          {currentGroup.packages.map((pkg) => {
-            const selected = selectedIspPackage === pkg.id;
-            return (
-              <button
-                key={pkg.id}
-                type="button"
-                onClick={() => onSelectIspPackage(pkg.id)}
-                className={`w-full rounded-xl border p-3 text-left text-xs transition-colors ${
-                  selected
-                    ? "border-brand bg-brand-soft/20 ring-1 ring-brand"
-                    : "border-border bg-surface-subtle hover:bg-surface"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="font-semibold text-foreground">
-                    {pkg.name}
-                  </span>
-                  {pkg.tag && (
-                    <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-medium text-brand-text">
-                      {pkg.tag}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-1 text-[11px] text-muted">
-                  {pkg.notes.join(" · ")}
-                </p>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Data Quota Plan */}
-        <div className="mt-4 space-y-2 border-t border-border pt-4">
-          <p className="text-xs font-medium text-muted">Data quota</p>
+        <div className="mt-4 space-y-2">
           {plans.map((plan) => {
             const price = computeOrderTotal(plan, months, devices);
             const isSelected = plan.id === selectedPlanId;

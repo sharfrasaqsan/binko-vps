@@ -6,7 +6,6 @@ export interface AdminOrderDoc {
   customerName?: string;
   customerEmail?: string;
   planId?: string;
-  ispPackage?: string;
   months?: number;
   devices?: number;
   amount?: number;

@@ -132,7 +132,6 @@ function formatCaption({
   name,
   email,
   planId,
-  ispPackage,
   months,
   devices,
   amount,
@@ -144,7 +143,6 @@ function formatCaption({
     `Email: ${email}`,
     `UID: ${uid}`,
     `Plan: ${planId}`,
-    ...(ispPackage ? [`ISP: ${ispPackage}`] : []),
     `Duration: ${months} ${months === 1 ? "month" : "months"}`,
     `Connections: ${devices}`,
     `Amount: Rs ${amount}`,
@@ -185,7 +183,6 @@ async function main() {
   for (const doc of pendingDocs) {
     const uid = doc.id;
     const planId = doc.get("planId");
-    const ispPackage = doc.get("ispPackage");
     const paymentReference = doc.get("paymentReference");
     const months = doc.get("months");
     const rawDevices = doc.get("devices");
@@ -207,7 +204,6 @@ async function main() {
         name,
         email,
         planId,
-        ispPackage,
         months,
         devices,
         amount,

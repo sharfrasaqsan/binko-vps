@@ -18,7 +18,6 @@ export type OrderStatus =
 export interface OrderDoc {
   uid?: string;
   planId?: string;
-  ispPackage?: string;
   months?: number;
   devices?: number;
   amount?: number;
@@ -26,6 +25,23 @@ export interface OrderDoc {
   status?: OrderStatus;
   error?: string;
   createdAt?: Timestamp | null;
+}
+
+export function generatePaymentReference(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = new Uint8Array(6);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let code = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    code += alphabet[bytes[i] % alphabet.length];
+  }
+  return `PAY-${code}`;
 }
 
 export const DURATIONS = [1, 2, 3] as const;
@@ -40,8 +56,8 @@ export function formatPlanCopy(
   const totalDays = months * 30;
   if (gb === 0) {
     return {
-      headline: "Unlimited",
-      subline: `${totalDays} days`,
+      headline: `Unlimited for ${totalDays} days`,
+      subline: null,
     };
   }
   if (months === 1) {

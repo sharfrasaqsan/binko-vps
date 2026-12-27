@@ -11,14 +11,14 @@ import {
   hasFirebaseConfig,
 } from "@/lib/firebase";
 import { AppShell } from "@/components/AppShell";
-import {
-  generatePaymentReference,
-  ISP_GROUPS,
-} from "@/components/plans/ispPackages";
 import { OrderStatusCard } from "@/components/plans/OrderStatusCard";
 import { PaymentAndUpload } from "@/components/plans/PaymentAndUpload";
 import { PlanSelector } from "@/components/plans/PlanSelector";
-import type { OrderDoc, PlanDoc } from "@/components/plans/types";
+import {
+  generatePaymentReference,
+  type OrderDoc,
+  type PlanDoc,
+} from "@/components/plans/types";
 
 interface ClientSubscription {
   planId?: string;
@@ -44,9 +44,6 @@ export default function PlansPage() {
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
-  const [selectedIspPackage, setSelectedIspPackage] = useState<string>(
-    ISP_GROUPS[0].packages[0].id
-  );
   const [paymentReference, setPaymentReference] = useState<string>("");
   const [months, setMonths] = useState<1 | 2 | 3>(1);
   const [devices, setDevices] = useState<1 | 2>(1);
@@ -290,14 +287,12 @@ export default function PlansPage() {
             <PlanSelector
               plans={plans}
               selectedPlanId={effectivePlanId}
-              selectedIspPackage={selectedIspPackage}
               months={months}
               devices={effectiveDevices}
               lockedPlanId={lockedPlanId}
               lockedDevices={lockedDevices}
               lockMessage={lockMessage}
               onSelectPlan={setSelectedPlanId}
-              onSelectIspPackage={setSelectedIspPackage}
               onSelectMonths={setMonths}
               onSelectDevices={setDevices}
             />
@@ -306,7 +301,6 @@ export default function PlansPage() {
               <PaymentAndUpload
                 user={user}
                 selectedPlan={selectedPlan}
-                selectedIspPackage={selectedIspPackage}
                 paymentReference={paymentReference}
                 months={months}
                 devices={effectiveDevices}
