@@ -13,10 +13,12 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
+  where,
 } from "firebase/firestore";
 
 const PROJECT_ID = "binko-rules-test";
@@ -455,6 +457,71 @@ describe("Firestore security rules", () => {
       });
       await assertSucceeds(
         updateDoc(doc(adminDb, "orders", "alice"), { status: "rejected" })
+      );
+    });
+  });
+
+  describe("orderHistory/{historyId} user read access", () => {
+    it("allows a user to read and query only their own orderHistory, not another user's or unfiltered list", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const adminDb = context.firestore();
+        await setDoc(doc(adminDb, "orderHistory", "hist-alice"), {
+          uid: "alice",
+          planId: "p150",
+          months: 1,
+          devices: 1,
+          amount: 250,
+          status: "completed",
+        });
+        await setDoc(doc(adminDb, "orderHistory", "hist-bob"), {
+          uid: "bob",
+          planId: "p500",
+          months: 2,
+          devices: 2,
+          amount: 1150,
+          status: "completed",
+        });
+      });
+
+      const aliceDb = testEnv
+        .authenticatedContext("alice", { email_verified: true })
+        .firestore();
+
+      const ownDoc = await assertSucceeds(
+        getDoc(doc(aliceDb, "orderHistory", "hist-alice"))
+      );
+      assert.equal(ownDoc.data().uid, "alice");
+
+      const ownList = await assertSucceeds(
+        getDocs(
+          query(collection(aliceDb, "orderHistory"), where("uid", "==", "alice"))
+        )
+      );
+      assert.equal(ownList.size, 1);
+
+      await assertFails(getDoc(doc(aliceDb, "orderHistory", "hist-bob")));
+      await assertFails(
+        getDocs(
+          query(collection(aliceDb, "orderHistory"), where("uid", "==", "bob"))
+        )
+      );
+      await assertFails(getDocs(collection(aliceDb, "orderHistory")));
+      await assertFails(
+        setDoc(doc(aliceDb, "orderHistory", "hist-alice"), {
+          uid: "alice",
+          amount: 0,
+        })
+      );
+
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+      await assertFails(getDoc(doc(unauthDb, "orderHistory", "hist-alice")));
+      await assertFails(
+        getDocs(
+          query(
+            collection(unauthDb, "orderHistory"),
+            where("uid", "==", "alice")
+          )
+        )
       );
     });
   });

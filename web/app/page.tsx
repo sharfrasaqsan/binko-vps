@@ -14,9 +14,12 @@ import { AppShell } from "@/components/AppShell";
 import { ChangePasswordCard } from "@/components/ChangePasswordCard";
 import { DataGauge } from "@/components/DataGauge";
 import { MyConnectionCard } from "@/components/MyConnectionCard";
+import { PaymentHistoryCard } from "@/components/PaymentHistoryCard";
 
 const BYTES_PER_GB = 1024 ** 3;
 const STALE_THRESHOLD_MS = 30 * 60 * 1000;
+const EXPIRY_WARN_MS = 3 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface ClientRecord {
   name?: string;
@@ -177,12 +180,14 @@ export default function DashboardPage() {
   const isUnlimited = limit === 0;
   const isOverLimit = !isUnlimited && used >= limit;
   const remaining = isUnlimited ? null : Math.max(0, limit - used);
+  const usedRatio = !isUnlimited && limit > 0 ? used / limit : 0;
+  const usedPct = Math.min(100, Math.round(usedRatio * 100));
   const percentLeft = isUnlimited
     ? 100
     : limit > 0
     ? Math.max(0, Math.min(100, Math.round(((limit - used) / limit) * 100)))
     : 0;
-  const isLowData = !isUnlimited && !isOverLimit && percentLeft <= 20;
+  const isLowData = !isUnlimited && !isOverLimit && usedRatio >= 0.8;
 
   const updatedAtMs = record?.updatedAt?.toMillis?.() ?? null;
   const isStale =
@@ -190,13 +195,35 @@ export default function DashboardPage() {
     updatedAtMs !== null &&
     nowMs - updatedAtMs > STALE_THRESHOLD_MS;
   const expiryInfo = formatExpiry(record?.expiry, nowMs);
+  const msUntilExpiry =
+    typeof record?.expiry === "number" && record.expiry > 0 && nowMs !== null
+      ? record.expiry - nowMs
+      : null;
+  const isExpiringSoon =
+    msUntilExpiry !== null &&
+    msUntilExpiry > 0 &&
+    msUntilExpiry <= EXPIRY_WARN_MS;
+  const daysUntilExpiry =
+    msUntilExpiry !== null && msUntilExpiry > 0
+      ? Math.ceil(msUntilExpiry / DAY_MS)
+      : 0;
+
   const v2rayUrl =
     typeof record?.v2rayUrl === "string" ? record.v2rayUrl.trim() : "";
+
+  const renewParams = new URLSearchParams();
+  if (record?.planId) renewParams.set("planId", record.planId);
+  if (record?.devices === 1 || record?.devices === 2) {
+    renewParams.set("devices", String(record.devices));
+  }
+  const renewHref = renewParams.toString()
+    ? `/plans?${renewParams.toString()}`
+    : "/plans";
 
   const gaugeTone: "healthy" | "low" | "danger" =
     isOverLimit || expiryInfo.isExpired
       ? "danger"
-      : isLowData
+      : isLowData || isExpiringSoon
       ? "low"
       : "healthy";
 
@@ -277,6 +304,64 @@ export default function DashboardPage() {
                   className="rounded-2xl bg-amber-soft px-4 py-3 text-sm text-amber-text"
                 >
                   Usage data is more than 30 minutes old and may be out of date.
+                </div>
+              )}
+
+              {isLowData && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-soft px-4 py-3 text-sm text-amber-text"
+                >
+                  <span>
+                    Low data: {usedPct}% of your quota is used (
+                    {formatGb(remaining ?? 0)} left).
+                  </span>
+                  <Link
+                    href={renewHref}
+                    className="shrink-0 rounded-lg bg-brand px-3 py-1 text-xs font-semibold text-white hover:bg-brand-hover"
+                  >
+                    Renew
+                  </Link>
+                </div>
+              )}
+
+              {isExpiringSoon && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-soft px-4 py-3 text-sm text-amber-text"
+                >
+                  <span>
+                    Expiring soon:{" "}
+                    {daysUntilExpiry === 1
+                      ? "1 day left"
+                      : `${daysUntilExpiry} days left`}
+                    .
+                  </span>
+                  <Link
+                    href={renewHref}
+                    className="shrink-0 rounded-lg bg-brand px-3 py-1 text-xs font-semibold text-white hover:bg-brand-hover"
+                  >
+                    Renew
+                  </Link>
+                </div>
+              )}
+
+              {(isOverLimit || expiryInfo.isExpired) && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger-text"
+                >
+                  <span>
+                    {expiryInfo.isExpired
+                      ? "Your plan has expired. Renew to restore access."
+                      : "You have reached your data limit."}
+                  </span>
+                  <Link
+                    href={renewHref}
+                    className="shrink-0 rounded-lg bg-brand px-3 py-1 text-xs font-semibold text-white hover:bg-brand-hover"
+                  >
+                    Renew now
+                  </Link>
                 </div>
               )}
 
@@ -369,13 +454,18 @@ export default function DashboardPage() {
                   </dl>
                 </div>
 
-                <div className="mt-5 flex items-center justify-between border-t border-border pt-4 text-xs text-muted">
-                  <span>Need to renew or upgrade?</span>
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs">
                   <Link
-                    href="/plans"
-                    className="font-medium text-brand-text hover:underline"
+                    href="/guide"
+                    className="font-medium text-muted transition-colors hover:text-foreground"
                   >
-                    Manage plan
+                    Setup guide (EN / தமிழ் / සිංහල)
+                  </Link>
+                  <Link
+                    href={renewHref}
+                    className="inline-flex items-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
+                  >
+                    One-tap renew
                   </Link>
                 </div>
               </section>
@@ -383,11 +473,13 @@ export default function DashboardPage() {
           )}
         </div>
 
-        {/* Secondary Column (My Connection + Account Security) */}
+        {/* Secondary Column (My Connection + Payment History + Account Security) */}
         <div className="space-y-4 md:col-span-2 md:grid md:grid-cols-2 md:gap-4 md:space-y-0 lg:col-span-5 lg:block lg:space-y-4">
           {docExists && !docLoading && !docError && v2rayUrl && (
             <MyConnectionCard v2rayUrl={v2rayUrl} />
           )}
+
+          {user && <PaymentHistoryCard user={user} />}
 
           {user && <ChangePasswordCard user={user} />}
         </div>

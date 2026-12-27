@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BinkoLogo } from "@/components/BinkoLogo";
+import { WhatsAppSupportButton } from "@/components/WhatsAppSupportButton";
 
 interface AppShellProps {
   title: string;
@@ -16,6 +17,7 @@ interface AppShellProps {
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard" },
   { href: "/plans", label: "Plans" },
+  { href: "/guide", label: "Guide" },
 ] as const;
 
 function NavIcon({ href }: { href: string }) {
@@ -33,6 +35,23 @@ function NavIcon({ href }: { href: string }) {
       >
         <path d="M12 14l4-4" />
         <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+      </svg>
+    );
+  }
+  if (href === "/guide") {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-5 w-5"
+        aria-hidden="true"
+      >
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
       </svg>
     );
   }
@@ -112,10 +131,11 @@ export function AppShell({
           </nav>
         </div>
 
-        <div className="border-t border-border pt-4">
+        <div className="space-y-2.5 border-t border-border pt-4">
           {userEmail && (
-            <p className="mb-3 truncate px-1 text-xs text-muted">{userEmail}</p>
+            <p className="truncate px-1 text-xs text-muted">{userEmail}</p>
           )}
+          <WhatsAppSupportButton fullWidth />
           <button
             type="button"
             onClick={onLogout}
@@ -143,6 +163,11 @@ export function AppShell({
             </div>
           </div>
 
+          {/* Mobile support button (< md) */}
+          <div className="flex items-center md:hidden">
+            <WhatsAppSupportButton compact />
+          </div>
+
           {/* Tablet nav links (md..lg) */}
           <div className="hidden items-center gap-2 md:flex">
             {NAV_ITEMS.map((item) => {
@@ -162,6 +187,7 @@ export function AppShell({
                 </Link>
               );
             })}
+            <WhatsAppSupportButton compact />
             <button
               type="button"
               onClick={onLogout}

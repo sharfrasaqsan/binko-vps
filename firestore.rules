@@ -32,7 +32,9 @@ rules_version = '2';
 //
 // Collection: orderHistory
 // Document ID: {historyId}
-// Access: Read-only by admin; all writes denied (managed by backend/Admin SDK)
+// Fields:
+//   - uid: string (owner's Firebase Auth UID)
+// Access: Read-only by admin or owner (resource.data.uid == request.auth.uid); all writes denied (managed by backend/Admin SDK)
 //
 // ===============================================================
 
@@ -120,7 +122,8 @@ service cloud.firestore {
     }
 
     match /orderHistory/{historyId} {
-      allow read: if isAdmin();
+      allow read: if isAdmin() ||
+                     (isAuthenticated() && resource.data.uid == request.auth.uid);
       allow write: if false;
     }
 

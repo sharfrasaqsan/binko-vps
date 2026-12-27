@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
@@ -33,6 +33,7 @@ export default function PlansPage() {
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [months, setMonths] = useState<1 | 2 | 3>(1);
   const [devices, setDevices] = useState<1 | 2>(1);
+  const appliedQueryRef = useRef(false);
 
   useEffect(() => {
     if (!configured) return;
@@ -89,9 +90,22 @@ export default function PlansPage() {
             return aVal - bVal;
           });
         setPlans(list);
-        setSelectedPlanId((prev) =>
-          prev && list.some((p) => p.id === prev) ? prev : list[0]?.id ?? null
-        );
+        const params = new URLSearchParams(window.location.search);
+        const queryPlanId = params.get("planId");
+        const queryDevices = params.get("devices");
+        if (!appliedQueryRef.current) {
+          appliedQueryRef.current = true;
+          if (queryDevices === "1" || queryDevices === "2") {
+            setDevices(queryDevices === "2" ? 2 : 1);
+          }
+        }
+        setSelectedPlanId((prev) => {
+          if (prev && list.some((p) => p.id === prev)) return prev;
+          if (queryPlanId && list.some((p) => p.id === queryPlanId)) {
+            return queryPlanId;
+          }
+          return list[0]?.id ?? null;
+        });
         setPlansLoading(false);
       },
       () => {

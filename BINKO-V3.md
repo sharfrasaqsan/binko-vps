@@ -40,9 +40,17 @@ Three original SVG logo concepts centered on a **data gauge** motif:
 
 ## Responsive Layouts
 
-- **Mobile (`< 640px`)**: Single-column stack (`max-w-md`), compact header (logo + Log out), hero Data Gauge card first, followed by My Connection, Plan/Order status, and Account Security.
-- **Tablet (`640px – 1023px`)**: Centered `max-w-2xl` layout with a full-width Data Gauge hero and a 2-column grid for secondary cards.
-- **Desktop (`>= 1024px`)**: Centered `max-w-5xl` app shell with a clean top bar (`Dashboard`, `Plans`, `Log out`), 12-column asymmetric grid (7-column Data Gauge & metrics on the left, 5-column My Connection & Account Security stack on the right).
+- **Mobile (`< 768px`)**: Single-column stack with fixed bottom navigation (`Dashboard`, `Plans`, `Guide`, `Log out`).
+- **Tablet (`768px – 1023px`)**: Clean top bar + two-column grid.
+- **Desktop (`>= 1024px`)**: Persistent left sidebar + wide asymmetric grid.
+
+## User Experience Features
+
+1. **One-tap renew**: Opens `/plans` with the user's current `planId` and `devices` preselected via query parameters (`/plans?planId=...&devices=...`). Payment and approval flow stay unchanged.
+2. **Low-data & expiry banners**: Show warning banners on `/` when data usage reaches **80% used** (20% left) or when expiry is within **3 days left** (and a danger banner when expired).
+3. **User's own payment history**: Show the signed-in user's completed orders from `orderHistory` (filtered by `uid == request.auth.uid`, requiring an explicit `firestore.rules` update approved before applying).
+4. **WhatsApp support button**: Reads `NEXT_PUBLIC_WHATSAPP_NUMBER` and opens `https://wa.me/<number>`; hidden automatically when the env var is empty.
+5. **Multilingual setup guides (`/guide`)**: Step-by-step setup instructions for **Android**, **iPhone**, and **Windows** in **English**, **தமிழ் (Tamil)**, and **සිංහල (Sinhala)**.
 
 ## Build Order (Stop After Each Step)
 
