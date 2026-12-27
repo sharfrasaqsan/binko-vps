@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BinkoLogo } from "@/components/BinkoLogo";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { WhatsAppSupportButton } from "@/components/WhatsAppSupportButton";
 
 interface AppShellProps {
@@ -153,6 +154,7 @@ export function AppShell({
             <p className="truncate px-1 text-xs text-muted">{userEmail}</p>
           )}
           <WhatsAppSupportButton fullWidth />
+          <ThemeToggle fullWidth />
           <button
             type="button"
             onClick={onLogout}
@@ -180,13 +182,15 @@ export function AppShell({
             </div>
           </div>
 
-          {/* Mobile support button (< md) */}
-          <div className="flex items-center md:hidden">
+          {/* Mobile support + theme (< md) */}
+          <div className="flex items-center gap-2 md:hidden">
+            <ThemeToggle />
             <WhatsAppSupportButton compact />
           </div>
 
           {/* Tablet nav links (md..lg) */}
           <div className="hidden items-center gap-2 md:flex">
+            <ThemeToggle />
             {NAV_ITEMS.map((item) => {
               const active = pathname === item.href;
               return (

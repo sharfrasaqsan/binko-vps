@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BinkoLogo } from "@/components/BinkoLogo";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 interface AdminShellProps {
   title: string;
@@ -167,10 +168,11 @@ export function AdminShell({
           })}
         </nav>
 
-        <div className="border-t border-border p-4">
+        <div className="space-y-2 border-t border-border p-4">
           {userEmail && (
-            <p className="mb-2.5 truncate text-xs text-muted">{userEmail}</p>
+            <p className="truncate text-xs text-muted">{userEmail}</p>
           )}
+          <ThemeToggle fullWidth />
           <button
             type="button"
             onClick={onLogout}
@@ -206,6 +208,9 @@ export function AdminShell({
 
             <div className="flex shrink-0 items-center gap-2">
               {actions}
+              <div className="lg:hidden">
+                <ThemeToggle />
+              </div>
               <button
                 type="button"
                 onClick={onLogout}

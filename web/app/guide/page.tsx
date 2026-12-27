@@ -57,7 +57,7 @@ export default function GuidePage() {
   return (
     <AppShell
       title="Setup guide"
-      subtitle="Android, iPhone & Windows · English / தமிழ் / සිංහල"
+      subtitle="Android & Windows (NetMod) · English / தமிழ் / සිංහල"
       userEmail={user?.email}
       onLogout={handleLogout}
     >

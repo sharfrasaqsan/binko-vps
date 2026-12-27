@@ -2,232 +2,188 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import {
+  GUIDE_CONTENT,
+  type GuideLang,
+  type GuidePlatform,
+} from "@/components/guide/guideData";
+import { GuideScreenshot } from "@/components/guide/GuideScreenshot";
 
-type Lang = "en" | "ta" | "si";
-type Platform = "android" | "iphone" | "windows";
-
-interface PlatformGuide {
-  appName: string;
-  steps: string[];
-  note: string;
-}
-
-interface LangContent {
-  label: string;
-  intro: string;
-  dashboardLink: string;
-  platforms: Record<Platform, PlatformGuide>;
-}
-
-const GUIDES: Record<Lang, LangContent> = {
-  en: {
-    label: "English",
-    intro:
-      "Follow these steps to import your personal Binko connection link or QR code.",
-    dashboardLink: "Open Dashboard for link / QR",
-    platforms: {
-      android: {
-        appName: "NetMod Syna (Google Play)",
-        steps: [
-          "Install NetMod Syna from the Google Play Store.",
-          "Open your Binko Dashboard, find the My connection card, and tap Copy (or Show QR).",
-          "Open NetMod, tap the + button at the top right, and choose Import from Clipboard (or Scan QR Code).",
-          "Select the imported Binko profile and tap Connect to start.",
-        ],
-        note: "Accept the Android VPN permission prompt the first time you connect.",
-      },
-      iphone: {
-        appName: "Streisand or V2Box (App Store)",
-        steps: [
-          "Install Streisand (or V2Box) from the Apple App Store.",
-          "Open your Binko Dashboard, find the My connection card, and tap Copy (or Show QR).",
-          "In Streisand, tap + at the top right and choose Import from Clipboard (or Scan QR).",
-          "Tap the imported Binko profile and turn the connection switch On.",
-        ],
-        note: "Tap Allow when iOS asks to add VPN configurations, then authenticate with Face ID or passcode.",
-      },
-      windows: {
-        appName: "NetMod VPN (Windows)",
-        steps: [
-          "Download and open NetMod on your Windows PC.",
-          "Open your Binko Dashboard in your browser, go to My connection, and click Copy.",
-          "In NetMod, click + (Add) and choose Import from Clipboard to add your Binko link.",
-          "Select the imported Binko profile and click Connect.",
-        ],
-        note: "Keep your connection link private and stay within your plan's allowed connections (1 or 2).",
-      },
-    },
-  },
-  ta: {
-    label: "தமிழ்",
-    intro:
-      "உங்கள் Binko இணைப்பு (link) அல்லது QR குறியீட்டைச் சேர்க்க கீழே உள்ள படிகளைப் பின்பற்றவும்.",
-    dashboardLink: "இணைப்பு / QR காண டாஷ்போர்டை திறக்கவும்",
-    platforms: {
-      android: {
-        appName: "NetMod Syna (Google Play)",
-        steps: [
-          "Google Play Store-இல் இருந்து NetMod Syna செயலியை நிறுவவும்.",
-          "Binko டாஷ்போர்டை திறந்து, My connection பகுதியில் Copy (அல்லது Show QR) பொத்தானை அழுத்தவும்.",
-          "NetMod செயலியில் மேலே வலதுபுறம் உள்ள + ஐ அழுத்தி Import from Clipboard (அல்லது Scan QR Code) என்பதைத் தேர்ந்தெடுக்கவும்.",
-          "சேர்க்கப்பட்ட Binko சுயவிவரத்தைத் தேர்ந்தெடுத்து Connect பொத்தானை அழுத்தவும்.",
-        ],
-        note: "முதல் முறை இணைக்கும்போது Android கேட்கும் VPN அனுமதியை ஏற்கவும்.",
-      },
-      iphone: {
-        appName: "Streisand அல்லது V2Box (App Store)",
-        steps: [
-          "Apple App Store-இல் இருந்து Streisand (அல்லது V2Box) செயலியை நிறுவவும்.",
-          "Binko டாஷ்போர்டை திறந்து, My connection பகுதியில் Copy (அல்லது Show QR) பொத்தானை அழுத்தவும்.",
-          "Streisand செயலியில் மேலே வலதுபுறம் உள்ள + ஐ அழுத்தி Import from Clipboard (அல்லது Scan QR) என்பதைத் தேர்ந்தெடுக்கவும்.",
-          "சேர்க்கப்பட்ட Binko இணைப்பைத் தேர்ந்தெடுத்து On செய்யவும்.",
-        ],
-        note: "iOS கேட்கும் VPN அனுமதிக்கு Allow அழுத்தி Face ID அல்லது கடவுச்சொல் மூலம் உறுதிப்படுத்தவும்.",
-      },
-      windows: {
-        appName: "NetMod VPN (Windows)",
-        steps: [
-          "உங்கள் Windows கணினியில் NetMod மென்பொருளை பதிவிறக்கி திறக்கவும்.",
-          "உலாவியில் Binko டாஷ்போர்டை திறந்து My connection பகுதியில் Copy என்பதைக் கிளிக் செய்யவும்.",
-          "NetMod-இல் + (Add) என்பதைக் கிளிக் செய்து Import from Clipboard வழியாக Binko இணைப்பைச் சேர்க்கவும்.",
-          "சேர்க்கப்பட்ட Binko சுயவிவரத்தைத் தேர்ந்தெடுத்து Connect என்பதைக் கிளிக் செய்யவும்.",
-        ],
-        note: "உங்கள் இணைப்பை மற்றவர்களுடன் பகிர வேண்டாம்; உங்கள் திட்டத்தில் அனுமதிக்கப்பட்ட இணைப்பு எண்ணிக்கையை (1 அல்லது 2) பின்பற்றவும்.",
-      },
-    },
-  },
-  si: {
-    label: "සිංහල",
-    intro:
-      "ඔබේ පුද්ගලික Binko සම්බන්ධතා සබැඳිය හෝ QR කේතය එක් කිරීමට පහත පියවර අනුගමනය කරන්න.",
-    dashboardLink: "සබැඳිය / QR සඳහා Dashboard විවෘත කරන්න",
-    platforms: {
-      android: {
-        appName: "NetMod Syna (Google Play)",
-        steps: [
-          "Google Play Store වෙතින් NetMod Syna යෙදුම ස්ථාපනය කරන්න.",
-          "Binko Dashboard විවෘත කර, My connection කොටසේ Copy (හෝ Show QR) බොත්තම ඔබන්න.",
-          "NetMod හි ඉහළ දකුණු කෙළවරේ + ඔබා Import from Clipboard (හෝ Scan QR Code) තෝරන්න.",
-          "එක් කළ Binko පැතිකඩ තෝරා Connect බොත්තම ඔබන්න.",
-        ],
-        note: "පළමු වරට සම්බන්ධ වන විට Android මඟින් ඉල්ලන VPN අවසරය අනුමත කරන්න.",
-      },
-      iphone: {
-        appName: "Streisand හෝ V2Box (App Store)",
-        steps: [
-          "Apple App Store වෙතින් Streisand (හෝ V2Box) යෙදුම ස්ථාපනය කරන්න.",
-          "Binko Dashboard විවෘත කර, My connection කොටසේ Copy (හෝ Show QR) බොත්තම ඔබන්න.",
-          "Streisand හි ඉහළ දකුණේ + ඔබා Import from Clipboard (හෝ Scan QR) තෝරන්න.",
-          "එක් කළ Binko පැතිකඩ තෝරා සම්බන්ධතාවය On කරන්න.",
-        ],
-        note: "iOS මඟින් VPN සැකසුම් එක් කිරීමට ඉල්ලන විට Allow ඔබා Face ID හෝ passcode මඟින් තහවුරු කරන්න.",
-      },
-      windows: {
-        appName: "NetMod VPN (Windows)",
-        steps: [
-          "ඔබේ Windows පරිගණකයේ NetMod මෘදුකාංගය බාගත කර විවෘත කරන්න.",
-          "බ්‍රවුසරයේ Binko Dashboard විවෘත කර My connection කොටසේ Copy ක්ලික් කරන්න.",
-          "NetMod හි + (Add) ක්ලික් කර Import from Clipboard තෝරා Binko සබැඳිය එක් කරන්න.",
-          "එක් කළ Binko පැතිකඩ තෝරා Connect ක්ලික් කරන්න.",
-        ],
-        note: "ඔබේ සම්බන්ධතා සබැඳිය පුද්ගලිකව තබාගන්න සහ ඔබේ සැලැස්මේ අවසර ලත් සම්බන්ධතා ගණන (1 හෝ 2) තුළ රැඳී සිටින්න.",
-      },
-    },
-  },
-};
-
-const PLATFORM_LABELS: { id: Platform; label: string }[] = [
-  { id: "android", label: "Android" },
-  { id: "iphone", label: "iPhone" },
-  { id: "windows", label: "Windows" },
-];
+const LANG_KEYS: GuideLang[] = ["en", "ta", "si"];
+const PLATFORM_KEYS: GuidePlatform[] = ["android", "windows"];
 
 export function SetupGuides() {
-  const [lang, setLang] = useState<Lang>("en");
-  const [platform, setPlatform] = useState<Platform>("android");
+  const [lang, setLang] = useState<GuideLang>("en");
+  const [platform, setPlatform] = useState<GuidePlatform>("android");
 
-  const content = GUIDES[lang];
+  const content = GUIDE_CONTENT[lang];
   const guide = content.platforms[platform];
 
   return (
-    <div lang={lang} className="space-y-4">
+    <div className="space-y-6">
+      {/* Language Switcher + Dashboard Link */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Guide language"
+          className="inline-flex rounded-xl border border-border bg-surface p-1 shadow-sm"
+        >
+          {LANG_KEYS.map((key) => {
+            const active = lang === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setLang(key)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                  active
+                    ? "bg-brand text-white"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                {GUIDE_CONTENT[key].label}
+              </button>
+            );
+          })}
+        </div>
+
+        <Link
+          href="/"
+          className="text-xs font-medium text-brand-text hover:underline"
+        >
+          {content.dashboardLink} →
+        </Link>
+      </div>
+
+      {/* Platform Tabs (Android & Windows only) */}
       <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-medium text-muted">Language</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {(["en", "ta", "si"] as const).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => setLang(code)}
-                  className={`rounded-xl border px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                    lang === code
-                      ? "border-brand bg-brand text-white"
-                      : "border-border bg-surface-subtle text-foreground hover:bg-surface"
-                  }`}
-                >
-                  {GUIDES[code].label}
-                </button>
-              ))}
-            </div>
-          </div>
+        <p className="text-sm text-muted">{content.intro}</p>
 
-          <div>
-            <p className="text-xs font-medium text-muted">Device</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {PLATFORM_LABELS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setPlatform(item.id)}
-                  className={`rounded-xl border px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                    platform === item.id
-                      ? "border-brand bg-brand text-white"
-                      : "border-border bg-surface-subtle text-foreground hover:bg-surface"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
+        <div
+          role="tablist"
+          aria-label="Device platform"
+          className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-surface-subtle p-1"
+        >
+          {PLATFORM_KEYS.map((key) => {
+            const active = platform === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setPlatform(key)}
+                className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
+                  active
+                    ? "bg-surface text-foreground shadow-sm"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                {content.platforms[key].label}
+              </button>
+            );
+          })}
         </div>
 
-        <p className="mt-4 text-sm leading-relaxed text-muted">
-          {content.intro}
-        </p>
+        <div className="mt-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">
+              {guide.appName}
+            </h2>
+          </div>
+
+          <ol className="mt-4 space-y-4">
+            {guide.steps.map((step, index) => (
+              <li
+                key={step.imageSrc}
+                className="rounded-xl border border-border bg-surface-subtle/50 p-4"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand-text">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-semibold text-foreground">
+                      {step.title}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-muted">
+                      {step.body}
+                    </p>
+
+                    {step.checkLabel && (
+                      <p className="mt-2 inline-block rounded-lg bg-amber-soft px-2.5 py-1 text-[11px] font-medium text-amber-text">
+                        {content.checkBadgeLabel}: {step.checkLabel}
+                      </p>
+                    )}
+
+                    {step.link && (
+                      <div className="mt-2.5">
+                        <a
+                          href={step.link.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
+                        >
+                          {step.link.label} ↗
+                        </a>
+                      </div>
+                    )}
+
+                    <GuideScreenshot
+                      src={step.imageSrc}
+                      alt={step.imageAlt}
+                      placeholderLabel={content.placeholderLabel}
+                      tapToEnlargeLabel={content.tapToEnlargeLabel}
+                      closeLabel={content.closeLabel}
+                    />
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          <p className="mt-4 rounded-xl bg-surface-subtle px-3.5 py-2.5 text-xs text-muted">
+            {guide.note}
+          </p>
+        </div>
       </section>
 
-      <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-foreground">
-            {PLATFORM_LABELS.find((p) => p.id === platform)?.label} —{" "}
-            {guide.appName}
+      {/* Using Binko & Troubleshooting */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+          <h2 className="text-sm font-semibold text-foreground">
+            {content.usingBinkoTitle}
           </h2>
-          <Link
-            href="/"
-            className="text-xs font-medium text-brand-text hover:underline"
-          >
-            {content.dashboardLink}
-          </Link>
-        </div>
+          <dl className="mt-3 divide-y divide-border text-xs">
+            {content.usingBinkoItems.map((item) => (
+              <div key={item.title} className="py-3 first:pt-1 last:pb-0">
+                <dt className="font-semibold text-foreground">{item.title}</dt>
+                <dd className="mt-1 leading-relaxed text-muted">
+                  {item.detail}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
 
-        <ol className="mt-4 space-y-3">
-          {guide.steps.map((step, index) => (
-            <li key={index} className="flex items-start gap-3 text-sm leading-relaxed">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand-text">
-                {index + 1}
-              </span>
-              <span className="text-foreground">{step}</span>
-            </li>
-          ))}
-        </ol>
-
-        <div className="mt-5 rounded-xl bg-surface-subtle px-4 py-3 text-xs leading-relaxed text-muted">
-          {guide.note}
-        </div>
-      </section>
+        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+          <h2 className="text-sm font-semibold text-foreground">
+            {content.troubleshootingTitle}
+          </h2>
+          <dl className="mt-3 divide-y divide-border text-xs">
+            {content.troubleshootingItems.map((item) => (
+              <div key={item.title} className="py-3 first:pt-1 last:pb-0">
+                <dt className="font-semibold text-foreground">{item.title}</dt>
+                <dd className="mt-1 leading-relaxed text-muted">
+                  {item.detail}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
     </div>
   );
 }
