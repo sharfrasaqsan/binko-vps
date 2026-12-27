@@ -66,47 +66,97 @@ function getOrderStatusStyle(status: OrderStatus | undefined): {
 
 export function OrderStatusCard({ order, hasOpenOrder }: OrderStatusCardProps) {
   const style = getOrderStatusStyle(order.status);
+  const trimmedError = order.error?.trim() ?? "";
+  const rejectionReason =
+    order.status === "rejected"
+      ? trimmedError && trimmedError !== "Rejected by owner."
+        ? trimmedError
+        : "Payment could not be verified. Please check the transfer amount and upload a clear payment slip, or contact support."
+      : trimmedError || null;
+
+  const isInProgress =
+    order.status === "pending" || order.status === "processing";
 
   return (
-    <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-foreground">Current order</h2>
-        <span
-          className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${style.badgeClass}`}
+    <section className="animate-fade-up overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+      {isInProgress && (
+        <div
+          className="h-1 w-full overflow-hidden bg-surface-subtle"
+          aria-hidden="true"
         >
-          {style.label}
-        </span>
-      </div>
-      <p className="mt-2 text-sm text-muted">{style.description}</p>
-      <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs">
-        <div>
-          <dt className="text-muted">Plan</dt>
-          <dd className="font-medium text-foreground">
-            {formatOrderSummary(order.planId, order.months, order.devices)}
-          </dd>
+          <div
+            className={`animate-indeterminate h-full w-2/5 rounded-full motion-reduce:animate-none ${
+              order.status === "pending" ? "bg-amber" : "bg-brand"
+            }`}
+          />
         </div>
-        {typeof order.amount === "number" && (
+      )}
+      <div className="p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-foreground">
+            Current order
+          </h2>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${style.badgeClass}`}
+          >
+            {isInProgress && (
+              <svg
+                viewBox="0 0 16 16"
+                className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="8"
+                  cy="8"
+                  r="6"
+                  stroke="currentColor"
+                  strokeOpacity="0.25"
+                  strokeWidth="2"
+                />
+                <path
+                  d="M14 8a6 6 0 0 0-6-6"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
+            {style.label}
+          </span>
+        </div>
+        <p className="mt-2 text-sm text-muted">{style.description}</p>
+        <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs">
           <div>
-            <dt className="text-muted">Amount</dt>
-            <dd className="font-medium tabular-nums text-foreground">
-              Rs {order.amount}
+            <dt className="text-muted">Plan</dt>
+            <dd className="font-medium text-foreground">
+              {formatOrderSummary(order.planId, order.months, order.devices)}
             </dd>
           </div>
+          {typeof order.amount === "number" && (
+            <div>
+              <dt className="text-muted">Amount</dt>
+              <dd className="font-medium tabular-nums text-foreground">
+                Rs {order.amount}
+              </dd>
+            </div>
+          )}
+        </dl>
+        {rejectionReason && (
+          <div
+            role="alert"
+            className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-xs text-danger-text"
+          >
+            <span className="font-semibold">Reason: </span>
+            {rejectionReason}
+          </div>
         )}
-      </dl>
-      {order.error && (
-        <div
-          role="alert"
-          className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-xs text-danger-text"
-        >
-          {order.error}
-        </div>
-      )}
-      {hasOpenOrder && (
-        <p className="mt-3 text-xs font-medium text-muted">
-          You cannot place another order while this order is open.
-        </p>
-      )}
+        {hasOpenOrder && (
+          <p className="mt-3 text-xs font-medium text-muted">
+            You cannot place another order while this order is open.
+          </p>
+        )}
+      </div>
     </section>
   );
 }

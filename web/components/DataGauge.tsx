@@ -48,6 +48,7 @@ export function DataGauge({
           strokeDasharray={`${filled} ${circumference}`}
           strokeLinecap="round"
           transform="rotate(135 70 70)"
+          className="transition-[stroke-dasharray,stroke] duration-500 ease-out motion-reduce:transition-none"
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center px-3 pt-2 text-center">

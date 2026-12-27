@@ -15,7 +15,8 @@ import { ChangePasswordCard } from "@/components/ChangePasswordCard";
 import { DataGauge } from "@/components/DataGauge";
 import { MyConnectionCard } from "@/components/MyConnectionCard";
 import { PaymentHistoryCard } from "@/components/PaymentHistoryCard";
-import { formatPlanName } from "@/components/plans/types";
+import { OrderStatusCard } from "@/components/plans/OrderStatusCard";
+import { formatPlanName, type OrderDoc } from "@/components/plans/types";
 
 const BYTES_PER_GB = 1024 ** 3;
 const STALE_THRESHOLD_MS = 30 * 60 * 1000;
@@ -77,6 +78,8 @@ export default function DashboardPage() {
   const [docExists, setDocExists] = useState(false);
   const [record, setRecord] = useState<ClientRecord | null>(null);
   const [docError, setDocError] = useState<string | null>(null);
+  const [order, setOrder] = useState<OrderDoc | null>(null);
+  const [orderLoading, setOrderLoading] = useState(true);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
@@ -137,6 +140,22 @@ export default function DashboardPage() {
       }
     );
 
+    return () => unsubscribe();
+  }, [configured, user]);
+
+  useEffect(() => {
+    if (!configured || !user) return;
+    const db = getFirebaseDb();
+    const unsubscribe = onSnapshot(
+      doc(db, "orders", user.uid),
+      (snap) => {
+        setOrder(snap.exists() ? (snap.data() as OrderDoc) : null);
+        setOrderLoading(false);
+      },
+      () => {
+        setOrderLoading(false);
+      }
+    );
     return () => unsubscribe();
   }, [configured, user]);
 
@@ -225,6 +244,27 @@ export default function DashboardPage() {
       ? Math.max(2, Math.min(100, Math.round((msUntilExpiry / totalWindowMs) * 100)))
       : 0;
 
+  const monthMs = 30 * DAY_MS;
+  let nextResetLabel: string | null = null;
+  if (
+    hasTimedExpiry &&
+    !expiryInfo.isExpired &&
+    typeof record?.periodStart === "number" &&
+    nowMs !== null &&
+    typeof record?.expiry === "number"
+  ) {
+    const currentPeriod = Math.max(
+      0,
+      Math.floor((nowMs - record.periodStart) / monthMs)
+    );
+    const nextResetMs = record.periodStart + (currentPeriod + 1) * monthMs;
+    if (nextResetMs < record.expiry) {
+      nextResetLabel = new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+      }).format(new Date(nextResetMs));
+    }
+  }
+
   const v2rayUrl =
     typeof record?.v2rayUrl === "string" ? record.v2rayUrl.trim() : "";
 
@@ -264,7 +304,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-12 lg:gap-6">
         {/* Primary Column (Hero Usage / Status) */}
         <div className="space-y-4 md:col-span-2 lg:col-span-7">
-          {docLoading ? (
+          {docLoading || orderLoading ? (
             <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
               <div className="animate-pulse space-y-4">
                 <div className="h-4 w-28 rounded bg-surface-subtle" />
@@ -287,34 +327,65 @@ export default function DashboardPage() {
               {docError}
             </section>
           ) : !docExists ? (
-            <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
-              <h2 className="text-base font-semibold text-foreground">
-                No active plan yet
-              </h2>
-              <p className="mt-1.5 text-sm text-muted">
-                Your account is signed in, but no client usage record has been
-                set up yet. Choose a plan to get started, or contact the
-                administrator.
-              </p>
-              <Link
-                href="/plans"
-                className="mt-4 inline-flex items-center rounded-xl bg-brand px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
-              >
-                View plans
-              </Link>
-            </section>
+            order && order.status !== "completed" ? (
+              <div className="space-y-4">
+                <OrderStatusCard
+                  order={order}
+                  hasOpenOrder={order.status !== "rejected"}
+                />
+                {order.status === "rejected" && (
+                  <Link
+                    href="/plans"
+                    className="inline-flex items-center rounded-xl bg-brand px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
+                  >
+                    Submit a new order
+                  </Link>
+                )}
+              </div>
+            ) : (
+              <section className="animate-fade-up rounded-2xl border border-border bg-surface p-6 shadow-sm">
+                <h2 className="text-base font-semibold text-foreground">
+                  No active plan yet
+                </h2>
+                <p className="mt-1.5 text-sm text-muted">
+                  Your account is signed in, but no client usage record has been
+                  set up yet. Choose a plan to get started, or contact the
+                  administrator.
+                </p>
+                <Link
+                  href="/plans"
+                  className="mt-4 inline-flex items-center rounded-xl bg-brand px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
+                >
+                  View plans
+                </Link>
+              </section>
+            )
           ) : !isSynced ? (
-            <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
-              <h2 className="text-base font-semibold text-foreground">
-                Not synced yet
-              </h2>
-              <p className="mt-1.5 text-sm text-muted">
-                Your profile is registered, but usage data has not been synced
-                yet. Check back in a few minutes.
-              </p>
-            </section>
+            <div className="space-y-4">
+              {order && order.status !== "completed" && (
+                <OrderStatusCard
+                  order={order}
+                  hasOpenOrder={order.status !== "rejected"}
+                />
+              )}
+              <section className="animate-fade-up rounded-2xl border border-border bg-surface p-6 shadow-sm">
+                <h2 className="text-base font-semibold text-foreground">
+                  Not synced yet
+                </h2>
+                <p className="mt-1.5 text-sm text-muted">
+                  Your profile is registered, but usage data has not been synced
+                  yet. Check back in a few minutes.
+                </p>
+              </section>
+            </div>
           ) : (
             <>
+              {order && order.status !== "completed" && (
+                <OrderStatusCard
+                  order={order}
+                  hasOpenOrder={order.status !== "rejected"}
+                />
+              )}
               {isStale && (
                 <div
                   role="status"
@@ -383,7 +454,7 @@ export default function DashboardPage() {
                 </div>
               )}
 
-              <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
+              <section className="animate-fade-up rounded-2xl border border-border bg-surface p-6 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-foreground">
                     Data usage
@@ -476,7 +547,7 @@ export default function DashboardPage() {
                   <div className="mt-5 rounded-xl bg-surface-subtle p-3.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-medium text-muted">
-                        Time left to renew
+                        Time left on plan
                       </span>
                       <span
                         className={`font-semibold tabular-nums ${
@@ -497,13 +568,13 @@ export default function DashboardPage() {
                     <div
                       className="mt-2 h-2 w-full overflow-hidden rounded-full bg-border"
                       role="progressbar"
-                      aria-label="Time left to renew"
+                      aria-label="Time left on plan"
                       aria-valuenow={timeLeftPct}
                       aria-valuemin={0}
                       aria-valuemax={100}
                     >
                       <div
-                        className={`h-full rounded-full transition-all ${
+                        className={`h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none ${
                           expiryInfo.isExpired
                             ? "bg-danger"
                             : isExpiringSoon
@@ -516,8 +587,13 @@ export default function DashboardPage() {
                     <p className="mt-1.5 text-[11px] text-muted">
                       {expiryInfo.isExpired
                         ? `Expired on ${expiryInfo.label}`
-                        : `Renews / expires on ${expiryInfo.label}`}
+                        : `Plan ends on ${expiryInfo.label}`}
                     </p>
+                    {nextResetLabel && (
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        Next data reset: {nextResetLabel}
+                      </p>
+                    )}
                   </div>
                 )}
 

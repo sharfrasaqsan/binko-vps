@@ -16,6 +16,13 @@ import { PaymentAndUpload } from "@/components/plans/PaymentAndUpload";
 import { PlanSelector } from "@/components/plans/PlanSelector";
 import type { OrderDoc, PlanDoc } from "@/components/plans/types";
 
+interface ClientSubscription {
+  planId?: string;
+  devices?: number;
+  paidUntil?: number;
+  expiry?: number;
+}
+
 export default function PlansPage() {
   const router = useRouter();
   const configured = hasFirebaseConfig();
@@ -29,11 +36,20 @@ export default function PlansPage() {
 
   const [order, setOrder] = useState<OrderDoc | null>(null);
   const [orderLoading, setOrderLoading] = useState(true);
+  const [clientSub, setClientSub] = useState<ClientSubscription | null>(null);
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [months, setMonths] = useState<1 | 2 | 3>(1);
   const [devices, setDevices] = useState<1 | 2>(1);
   const appliedQueryRef = useRef(false);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setNowMs(Date.now());
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
 
   useEffect(() => {
     if (!configured) return;
@@ -132,6 +148,23 @@ export default function PlansPage() {
     return () => unsubscribe();
   }, [configured, user]);
 
+  useEffect(() => {
+    if (!configured || !user) return;
+    const db = getFirebaseDb();
+    const unsubscribe = onSnapshot(
+      doc(db, "clients", user.uid),
+      (snap) => {
+        setClientSub(
+          snap.exists() ? (snap.data() as ClientSubscription) : null
+        );
+      },
+      () => {
+        // ignore client read error
+      }
+    );
+    return () => unsubscribe();
+  }, [configured, user]);
+
   async function handleLogout() {
     const auth = getFirebaseAuth();
     await signOut(auth);
@@ -158,7 +191,37 @@ export default function PlansPage() {
     );
   }
 
-  const selectedPlan = plans.find((p) => p.id === selectedPlanId) ?? null;
+  const activeUntil =
+    typeof clientSub?.paidUntil === "number"
+      ? clientSub.paidUntil
+      : typeof clientSub?.expiry === "number" && clientSub.expiry > 0
+      ? clientSub.expiry
+      : null;
+
+  const hasActivePlan =
+    activeUntil !== null &&
+    nowMs !== null &&
+    activeUntil > nowMs &&
+    typeof clientSub?.planId === "string" &&
+    clientSub.planId.length > 0;
+
+  const lockedPlanId = hasActivePlan ? (clientSub?.planId ?? null) : null;
+  const lockedDevices: 1 | 2 | null = hasActivePlan
+    ? clientSub?.devices === 2
+      ? 2
+      : 1
+    : null;
+
+  const effectivePlanId = lockedPlanId ?? selectedPlanId;
+  const effectiveDevices = lockedDevices ?? devices;
+  const lockMessage =
+    hasActivePlan && activeUntil !== null
+      ? `You can change plan after ${new Intl.DateTimeFormat(undefined, {
+          dateStyle: "medium",
+        }).format(new Date(activeUntil))}`
+      : null;
+
+  const selectedPlan = plans.find((p) => p.id === effectivePlanId) ?? null;
   const hasOpenOrder =
     order !== null &&
     order.status !== "completed" &&
@@ -217,9 +280,12 @@ export default function PlansPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-6">
             <PlanSelector
               plans={plans}
-              selectedPlanId={selectedPlanId}
+              selectedPlanId={effectivePlanId}
               months={months}
-              devices={devices}
+              devices={effectiveDevices}
+              lockedPlanId={lockedPlanId}
+              lockedDevices={lockedDevices}
+              lockMessage={lockMessage}
               onSelectPlan={setSelectedPlanId}
               onSelectMonths={setMonths}
               onSelectDevices={setDevices}
@@ -230,7 +296,7 @@ export default function PlansPage() {
                 user={user}
                 selectedPlan={selectedPlan}
                 months={months}
-                devices={devices}
+                devices={effectiveDevices}
                 order={order}
                 hasOpenOrder={hasOpenOrder}
               />

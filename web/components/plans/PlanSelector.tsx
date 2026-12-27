@@ -10,6 +10,9 @@ interface PlanSelectorProps {
   selectedPlanId: string | null;
   months: 1 | 2 | 3;
   devices: 1 | 2;
+  lockedPlanId?: string | null;
+  lockedDevices?: 1 | 2 | null;
+  lockMessage?: string | null;
   onSelectPlan: (id: string) => void;
   onSelectMonths: (months: 1 | 2 | 3) => void;
   onSelectDevices: (devices: 1 | 2) => void;
@@ -20,6 +23,9 @@ export function PlanSelector({
   selectedPlanId,
   months,
   devices,
+  lockedPlanId = null,
+  lockedDevices = null,
+  lockMessage = null,
   onSelectPlan,
   onSelectMonths,
   onSelectDevices,
@@ -62,8 +68,9 @@ export function PlanSelector({
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button
                 type="button"
+                disabled={lockedDevices !== null && lockedDevices !== 1}
                 onClick={() => onSelectDevices(1)}
-                className={`rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+                className={`rounded-xl border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                   devices === 1
                     ? "border-brand bg-brand text-white"
                     : "border-border bg-surface-subtle text-foreground hover:bg-surface"
@@ -73,8 +80,9 @@ export function PlanSelector({
               </button>
               <button
                 type="button"
+                disabled={lockedDevices !== null && lockedDevices !== 2}
                 onClick={() => onSelectDevices(2)}
-                className={`rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+                className={`rounded-xl border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                   devices === 2
                     ? "border-brand bg-brand text-white"
                     : "border-border bg-surface-subtle text-foreground hover:bg-surface"
@@ -84,6 +92,15 @@ export function PlanSelector({
               </button>
             </div>
           </div>
+
+          {lockMessage && (
+            <p
+              role="status"
+              className="rounded-xl bg-amber-soft px-3.5 py-2.5 text-xs font-medium text-amber-text"
+            >
+              {lockMessage}
+            </p>
+          )}
         </div>
       </section>
 
@@ -91,14 +108,16 @@ export function PlanSelector({
         {plans.map((plan) => {
           const price = computeOrderTotal(plan, months, devices);
           const isSelected = plan.id === selectedPlanId;
+          const isDisabled = lockedPlanId !== null && plan.id !== lockedPlanId;
           const copy = formatPlanCopy(plan.gb, months);
 
           return (
             <button
               key={plan.id}
               type="button"
+              disabled={isDisabled}
               onClick={() => onSelectPlan(plan.id)}
-              className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left transition-colors ${
+              className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                 isSelected
                   ? "border-brand bg-surface ring-1 ring-brand"
                   : "border-border bg-surface hover:bg-surface-subtle"
