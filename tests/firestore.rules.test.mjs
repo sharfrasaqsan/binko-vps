@@ -45,6 +45,47 @@ function validOrderData(uid, overrides = {}) {
   };
 }
 
+function validLeadData(overrides = {}) {
+  return {
+    name: "Charlie",
+    contact: "@charlie",
+    source: "telegram",
+    status: "new",
+    notes: "Interested in 150GB plan",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...overrides,
+  };
+}
+
+function validTicketData(uid, overrides = {}) {
+  return {
+    uid,
+    customerName: "Alice",
+    customerEmail: "alice@example.com",
+    subject: "Cannot connect to VPN",
+    category: "connection",
+    priority: "normal",
+    status: "open",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    lastMessageAt: serverTimestamp(),
+    lastMessageBy: "client",
+    ...overrides,
+  };
+}
+
+function validMessageData(senderUid, senderRole = "client", overrides = {}) {
+  return {
+    senderUid,
+    senderName: senderRole === "admin" ? "Support" : "Alice",
+    senderRole,
+    body: "Hello, I need help.",
+    createdAt: serverTimestamp(),
+    ...overrides,
+  };
+}
+
 describe("Firestore security rules", () => {
   let testEnv;
 
@@ -116,6 +157,26 @@ describe("Firestore security rules", () => {
     it("denies an authenticated user from listing the clients collection", async () => {
       const aliceDb = testEnv.authenticatedContext("alice").firestore();
       await assertFails(getDocs(collection(aliceDb, "clients")));
+    });
+
+    it("allows admin to get and list clients, but denies admin writes", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+
+      const aliceDoc = await assertSucceeds(getDoc(doc(adminDb, "clients", "alice")));
+      assert.equal(aliceDoc.data().name, "Alice");
+
+      const listSnap = await assertSucceeds(getDocs(collection(adminDb, "clients")));
+      assert.equal(listSnap.size, 2);
+
+      await assertFails(
+        setDoc(doc(adminDb, "clients", "alice"), { name: "Modified" })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "clients", "alice"), { limit: 0 })
+      );
+      await assertFails(deleteDoc(doc(adminDb, "clients", "alice")));
     });
 
     it("denies an authenticated user from creating, updating, or deleting documents", async () => {
@@ -522,6 +583,411 @@ describe("Firestore security rules", () => {
             where("uid", "==", "alice")
           )
         )
+      );
+    });
+  });
+
+  describe("leads/{leadId}", () => {
+    it("allows admin to create, read, list, update, and delete valid leads", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+
+      await assertSucceeds(setDoc(doc(adminDb, "leads", "lead-1"), validLeadData()));
+      const snap = await assertSucceeds(getDoc(doc(adminDb, "leads", "lead-1")));
+      assert.equal(snap.data().name, "Charlie");
+
+      const listSnap = await assertSucceeds(getDocs(collection(adminDb, "leads")));
+      assert.equal(listSnap.size, 1);
+
+      await assertSucceeds(
+        updateDoc(doc(adminDb, "leads", "lead-1"), {
+          status: "contacted",
+          notes: "Sent trial info",
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      await assertSucceeds(deleteDoc(doc(adminDb, "leads", "lead-1")));
+    });
+
+    it("denies normal users and unauthenticated users from reading or writing leads", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), "leads", "lead-1"), validLeadData());
+      });
+
+      const aliceDb = testEnv
+        .authenticatedContext("alice", { email_verified: true })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      for (const db of [aliceDb, unauthDb]) {
+        await assertFails(getDoc(doc(db, "leads", "lead-1")));
+        await assertFails(getDocs(collection(db, "leads")));
+        await assertFails(setDoc(doc(db, "leads", "lead-2"), validLeadData()));
+        await assertFails(
+          updateDoc(doc(db, "leads", "lead-1"), {
+            status: "converted",
+            updatedAt: serverTimestamp(),
+          })
+        );
+        await assertFails(deleteDoc(doc(db, "leads", "lead-1")));
+      }
+    });
+
+    it("denies invalid lead fields, statuses, lengths, and timestamp tampering", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+
+      await assertFails(
+        setDoc(doc(adminDb, "leads", "bad-1"), validLeadData({ extra: "nope" }))
+      );
+      await assertFails(
+        setDoc(doc(adminDb, "leads", "bad-2"), validLeadData({ name: "" }))
+      );
+      await assertFails(
+        setDoc(
+          doc(adminDb, "leads", "bad-3"),
+          validLeadData({ name: "a".repeat(121) })
+        )
+      );
+      await assertFails(
+        setDoc(doc(adminDb, "leads", "bad-4"), validLeadData({ contact: "" }))
+      );
+      await assertFails(
+        setDoc(
+          doc(adminDb, "leads", "bad-5"),
+          validLeadData({ contact: "a".repeat(161) })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(adminDb, "leads", "bad-6"),
+          validLeadData({ source: "a".repeat(121) })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(adminDb, "leads", "bad-7"),
+          validLeadData({ status: "invalid_status" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(adminDb, "leads", "bad-8"),
+          validLeadData({ notes: "a".repeat(2001) })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(adminDb, "leads", "bad-9"),
+          validLeadData({ createdAt: Timestamp.fromMillis(1000) })
+        )
+      );
+
+      await assertSucceeds(setDoc(doc(adminDb, "leads", "lead-ok"), validLeadData()));
+      await assertFails(
+        updateDoc(doc(adminDb, "leads", "lead-ok"), {
+          createdAt: Timestamp.fromMillis(1000),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "leads", "lead-ok"), {
+          status: "bad_status",
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "leads", "lead-ok"), {
+          status: "trial",
+          updatedAt: Timestamp.fromMillis(1000),
+        })
+      );
+    });
+  });
+
+  describe("tickets/{ticketId} and messages/{messageId}", () => {
+    it("allows owner to create, read, query, and update their own ticket", async () => {
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+
+      await assertSucceeds(
+        setDoc(doc(aliceDb, "tickets", "t-1"), validTicketData("alice"))
+      );
+      const snap = await assertSucceeds(getDoc(doc(aliceDb, "tickets", "t-1")));
+      assert.equal(snap.data().status, "open");
+
+      const listSnap = await assertSucceeds(
+        getDocs(query(collection(aliceDb, "tickets"), where("uid", "==", "alice")))
+      );
+      assert.equal(listSnap.size, 1);
+
+      await assertSucceeds(
+        updateDoc(doc(aliceDb, "tickets", "t-1"), {
+          status: "closed",
+          updatedAt: serverTimestamp(),
+          lastMessageAt: serverTimestamp(),
+          lastMessageBy: "client",
+        })
+      );
+
+      await assertSucceeds(
+        updateDoc(doc(aliceDb, "tickets", "t-1"), {
+          status: "open",
+          updatedAt: serverTimestamp(),
+          lastMessageAt: serverTimestamp(),
+          lastMessageBy: "client",
+        })
+      );
+    });
+
+    it("enforces cross-user isolation and denies unauthenticated ticket access", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(
+          doc(context.firestore(), "tickets", "t-alice"),
+          validTicketData("alice")
+        );
+      });
+
+      const bobDb = testEnv.authenticatedContext("bob").firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      await assertFails(getDoc(doc(bobDb, "tickets", "t-alice")));
+      await assertFails(getDocs(collection(bobDb, "tickets")));
+      await assertFails(
+        setDoc(doc(bobDb, "tickets", "t-spoof"), validTicketData("alice"))
+      );
+      await assertFails(
+        updateDoc(doc(bobDb, "tickets", "t-alice"), {
+          status: "closed",
+          updatedAt: serverTimestamp(),
+          lastMessageAt: serverTimestamp(),
+          lastMessageBy: "client",
+        })
+      );
+      await assertFails(deleteDoc(doc(bobDb, "tickets", "t-alice")));
+
+      await assertFails(getDoc(doc(unauthDb, "tickets", "t-alice")));
+      await assertFails(
+        setDoc(doc(unauthDb, "tickets", "t-anon"), validTicketData("anon"))
+      );
+    });
+
+    it("denies invalid ticket creates and unauthorized owner updates", async () => {
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "tickets", "bad-status"),
+          validTicketData("alice", { status: "closed" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "tickets", "bad-msgby"),
+          validTicketData("alice", { lastMessageBy: "admin" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "tickets", "bad-cat"),
+          validTicketData("alice", { category: "sales" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "tickets", "bad-prio"),
+          validTicketData("alice", { priority: "urgent" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "tickets", "bad-subj"),
+          validTicketData("alice", { subject: "" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "tickets", "bad-extra"),
+          validTicketData("alice", { extra: 1 })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "tickets", "bad-time"),
+          validTicketData("alice", { createdAt: Timestamp.fromMillis(1000) })
+        )
+      );
+
+      await assertSucceeds(
+        setDoc(doc(aliceDb, "tickets", "t-alice"), validTicketData("alice"))
+      );
+
+      // Owner cannot set status to in_progress or resolved, cannot change priority or subject
+      await assertFails(
+        updateDoc(doc(aliceDb, "tickets", "t-alice"), {
+          status: "in_progress",
+          updatedAt: serverTimestamp(),
+          lastMessageAt: serverTimestamp(),
+          lastMessageBy: "client",
+        })
+      );
+      await assertFails(
+        updateDoc(doc(aliceDb, "tickets", "t-alice"), {
+          status: "open",
+          priority: "high",
+          updatedAt: serverTimestamp(),
+          lastMessageAt: serverTimestamp(),
+          lastMessageBy: "client",
+        })
+      );
+      await assertFails(
+        updateDoc(doc(aliceDb, "tickets", "t-alice"), {
+          status: "open",
+          updatedAt: serverTimestamp(),
+          lastMessageAt: serverTimestamp(),
+          lastMessageBy: "admin",
+        })
+      );
+      await assertFails(deleteDoc(doc(aliceDb, "tickets", "t-alice")));
+    });
+
+    it("allows admin to list, read, and update allowed ticket fields, but denies delete or immutable edits", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(
+          doc(context.firestore(), "tickets", "t-alice"),
+          validTicketData("alice")
+        );
+      });
+
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+
+      const listSnap = await assertSucceeds(getDocs(collection(adminDb, "tickets")));
+      assert.equal(listSnap.size, 1);
+
+      await assertSucceeds(
+        updateDoc(doc(adminDb, "tickets", "t-alice"), {
+          status: "in_progress",
+          priority: "high",
+          updatedAt: serverTimestamp(),
+          lastMessageAt: Timestamp.fromMillis(1700000000000),
+          lastMessageBy: "admin",
+        })
+      );
+
+      await assertFails(
+        updateDoc(doc(adminDb, "tickets", "t-alice"), {
+          status: "resolved",
+          subject: "Tampered",
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "tickets", "t-alice"), {
+          status: "invalid",
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(deleteDoc(doc(adminDb, "tickets", "t-alice")));
+    });
+
+    it("allows owner and admin to read and create ticket messages with matching roles, and blocks cross-user/tampering", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(
+          doc(context.firestore(), "tickets", "t-alice"),
+          validTicketData("alice")
+        );
+      });
+
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+      const bobDb = testEnv.authenticatedContext("bob").firestore();
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+
+      // Owner creates client message
+      await assertSucceeds(
+        setDoc(
+          doc(aliceDb, "tickets", "t-alice", "messages", "m-1"),
+          validMessageData("alice", "client")
+        )
+      );
+      // Owner cannot spoof admin role or another senderUid
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "tickets", "t-alice", "messages", "m-bad-role"),
+          validMessageData("alice", "admin")
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "tickets", "t-alice", "messages", "m-bad-uid"),
+          validMessageData("bob", "client")
+        )
+      );
+
+      // Admin creates admin message
+      await assertSucceeds(
+        setDoc(
+          doc(adminDb, "tickets", "t-alice", "messages", "m-2"),
+          validMessageData("admin-uid", "admin")
+        )
+      );
+      // Admin cannot spoof client role
+      await assertFails(
+        setDoc(
+          doc(adminDb, "tickets", "t-alice", "messages", "m-bad-admin-role"),
+          validMessageData("admin-uid", "client")
+        )
+      );
+
+      // Owner and admin can read messages
+      const aliceMsgs = await assertSucceeds(
+        getDocs(collection(aliceDb, "tickets", "t-alice", "messages"))
+      );
+      assert.equal(aliceMsgs.size, 2);
+      const adminMsgs = await assertSucceeds(
+        getDocs(collection(adminDb, "tickets", "t-alice", "messages"))
+      );
+      assert.equal(adminMsgs.size, 2);
+
+      // Cross-user cannot read or create messages
+      await assertFails(
+        getDoc(doc(bobDb, "tickets", "t-alice", "messages", "m-1"))
+      );
+      await assertFails(
+        getDocs(collection(bobDb, "tickets", "t-alice", "messages"))
+      );
+      await assertFails(
+        setDoc(
+          doc(bobDb, "tickets", "t-alice", "messages", "m-3"),
+          validMessageData("bob", "client")
+        )
+      );
+
+      // Invalid message body / extra fields / update / delete denied
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "tickets", "t-alice", "messages", "m-empty"),
+          validMessageData("alice", "client", { body: "" })
+        )
+      );
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "tickets", "t-alice", "messages", "m-long"),
+          validMessageData("alice", "client", { body: "a".repeat(2001) })
+        )
+      );
+      await assertFails(
+        updateDoc(doc(aliceDb, "tickets", "t-alice", "messages", "m-1"), {
+          body: "Edited",
+        })
+      );
+      await assertFails(
+        deleteDoc(doc(adminDb, "tickets", "t-alice", "messages", "m-1"))
       );
     });
   });

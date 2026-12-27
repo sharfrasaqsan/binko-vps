@@ -17,6 +17,7 @@ interface AppShellProps {
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard" },
   { href: "/plans", label: "Plans" },
+  { href: "/tickets", label: "Tickets" },
   { href: "/guide", label: "Guide" },
 ] as const;
 
@@ -35,6 +36,22 @@ function NavIcon({ href }: { href: string }) {
       >
         <path d="M12 14l4-4" />
         <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+      </svg>
+    );
+  }
+  if (href === "/tickets") {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-5 w-5"
+        aria-hidden="true"
+      >
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
       </svg>
     );
   }

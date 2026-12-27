@@ -34,8 +34,11 @@ function formatDate(ts: Timestamp | null | undefined): string {
   }).format(new Date(ts.toMillis()));
 }
 
+const PAGE_SIZE = 5;
+
 export function PaymentHistoryCard({ user }: PaymentHistoryCardProps) {
   const [items, setItems] = useState<PaymentHistoryItem[]>([]);
+  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -97,49 +100,79 @@ export function PaymentHistoryCard({ user }: PaymentHistoryCardProps) {
       ) : items.length === 0 ? (
         <p className="mt-3 text-xs text-muted">No completed payments yet.</p>
       ) : (
-        <ul className="mt-3 divide-y divide-border">
-          {items.map((item) => {
-            const months = item.months;
-            const durationText =
-              typeof months === "number"
-                ? `${months} ${months === 1 ? "month" : "months"} (${months * 30
-                } days)`
-                : null;
-            const connText =
-              item.devices === 2 ? "2 connections" : "1 connection";
-            const details = [durationText, connText]
-              .filter(Boolean)
-              .join(" · ");
-            const dateText = formatDate(item.completedAt ?? item.createdAt);
+        <>
+          <ul className="mt-3 divide-y divide-border">
+            {items
+              .slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+              .map((item) => {
+                const months = item.months;
+                const durationText =
+                  typeof months === "number"
+                    ? `${months} ${months === 1 ? "month" : "months"} (${
+                        months * 30
+                      } days)`
+                    : null;
+                const connText =
+                  item.devices === 2 ? "2 connections" : "1 connection";
+                const details = [durationText, connText]
+                  .filter(Boolean)
+                  .join(" · ");
+                const dateText = formatDate(item.completedAt ?? item.createdAt);
 
-            return (
-              <li
-                key={item.id}
-                className="flex items-start justify-between gap-4 py-3 first:pt-1 last:pb-0"
+                return (
+                  <li
+                    key={item.id}
+                    className="flex items-start justify-between gap-4 py-3 first:pt-1 last:pb-0"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground">
+                        {formatPlanName(item.planId)}
+                      </p>
+                      {details && (
+                        <p className="mt-0.5 text-xs text-muted">{details}</p>
+                      )}
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        {dateText}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      {typeof item.amount === "number" && (
+                        <p className="text-sm font-semibold tabular-nums text-foreground">
+                          Rs {item.amount}
+                        </p>
+                      )}
+                      <span className="mt-0.5 inline-block rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-medium text-teal-text">
+                        {item.status ?? "completed"}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+          </ul>
+          {items.length > PAGE_SIZE && (
+            <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs">
+              <button
+                type="button"
+                disabled={page === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                className="rounded-lg border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45"
               >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground">
-                    {formatPlanName(item.planId)}
-                  </p>
-                  {details && (
-                    <p className="mt-0.5 text-xs text-muted">{details}</p>
-                  )}
-                  <p className="mt-0.5 text-[11px] text-muted">{dateText}</p>
-                </div>
-                <div className="shrink-0 text-right">
-                  {typeof item.amount === "number" && (
-                    <p className="text-sm font-semibold tabular-nums text-foreground">
-                      Rs {item.amount}
-                    </p>
-                  )}
-                  <span className="mt-0.5 inline-block rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-medium text-teal-text">
-                    {item.status ?? "completed"}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                Previous
+              </button>
+              <span className="text-muted tabular-nums">
+                Page {page + 1} of {Math.ceil(items.length / PAGE_SIZE)}
+              </span>
+              <button
+                type="button"
+                disabled={(page + 1) * PAGE_SIZE >= items.length}
+                onClick={() => setPage((p) => p + 1)}
+                className="rounded-lg border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

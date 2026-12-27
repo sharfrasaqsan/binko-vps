@@ -598,12 +598,20 @@ export default function DashboardPage() {
                 )}
 
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs">
-                  <Link
-                    href="/guide"
-                    className="font-medium text-muted transition-colors hover:text-foreground"
-                  >
-                    Setup guide (EN / தமிழ் / සිංහල)
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <Link
+                      href="/guide"
+                      className="font-medium text-muted transition-colors hover:text-foreground"
+                    >
+                      Setup guide (EN / தமிழ் / සිංහල)
+                    </Link>
+                    <Link
+                      href="/tickets"
+                      className="font-medium text-brand-text transition-colors hover:underline"
+                    >
+                      Support tickets →
+                    </Link>
+                  </div>
                   <Link
                     href={renewHref}
                     className="inline-flex items-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"

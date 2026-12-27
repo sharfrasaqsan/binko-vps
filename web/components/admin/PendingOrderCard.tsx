@@ -2,6 +2,7 @@ import {
   formatAdminDate,
   type AdminOrderDoc,
 } from "@/components/admin/types";
+import { formatPlanName } from "@/components/plans/types";
 
 interface PendingOrderCardProps {
   order: AdminOrderDoc;
@@ -46,7 +47,7 @@ export function PendingOrderCard({
         <div>
           <dt className="text-muted">Plan</dt>
           <dd className="mt-0.5 font-semibold text-foreground">
-            {order.planId ?? "—"}
+            {formatPlanName(order.planId)}
           </dd>
         </div>
         <div>

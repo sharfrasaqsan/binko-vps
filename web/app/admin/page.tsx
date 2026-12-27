@@ -2,315 +2,331 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { collection, doc, onSnapshot, updateDoc } from "firebase/firestore";
 import {
-  getFirebaseAuth,
-  getFirebaseDb,
-  hasFirebaseConfig,
-} from "@/lib/firebase";
-import { BinkoLogo } from "@/components/BinkoLogo";
-import { OrderHistoryList } from "@/components/admin/OrderHistoryList";
-import { PendingOrderCard } from "@/components/admin/PendingOrderCard";
-import type { AdminOrderDoc } from "@/components/admin/types";
+  collection,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+} from "firebase/firestore";
+import { getFirebaseDb } from "@/lib/firebase";
+import { AdminGuard } from "@/components/admin/AdminGuard";
+import {
+  formatAdminDate,
+  type AdminClientDoc,
+  type AdminOrderDoc,
+  type LeadDoc,
+  type TicketDoc,
+} from "@/components/admin/types";
+import { formatPlanName } from "@/components/plans/types";
 
-export default function AdminPage() {
-  const router = useRouter();
-  const configured = hasFirebaseConfig();
-
-  const [user, setUser] = useState<User | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [authLoading, setAuthLoading] = useState(configured);
-
+function AdminDashboardContent() {
   const [orders, setOrders] = useState<AdminOrderDoc[]>([]);
-  const [history, setHistory] = useState<AdminOrderDoc[]>([]);
-  const [loadingData, setLoadingData] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [mobileTab, setMobileTab] = useState<"pending" | "history">("pending");
-
-  const [confirming, setConfirming] = useState<{
-    uid: string;
-    action: "approved" | "rejected";
-  } | null>(null);
-  const [busyUid, setBusyUid] = useState<string | null>(null);
-  const [slipLoadingUid, setSlipLoadingUid] = useState<string | null>(null);
+  const [clients, setClients] = useState<AdminClientDoc[]>([]);
+  const [tickets, setTickets] = useState<TicketDoc[]>([]);
+  const [leads, setLeads] = useState<LeadDoc[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!configured) return;
-    const auth = getFirebaseAuth();
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      if (!nextUser) {
-        setUser(null);
-        setIsAdmin(false);
-        setAuthLoading(false);
-        router.replace("/login");
-        return;
-      }
-
-      try {
-        const tokenResult = await nextUser.getIdTokenResult(true);
-        setUser(nextUser);
-        setIsAdmin(tokenResult.claims.admin === true);
-      } catch {
-        setUser(nextUser);
-        setIsAdmin(false);
-      } finally {
-        setAuthLoading(false);
-      }
-    });
-    return () => unsubscribe();
-  }, [configured, router]);
-
-  useEffect(() => {
-    if (!configured || !user || !isAdmin) return;
     const db = getFirebaseDb();
 
-    const unsubOrders = onSnapshot(
-      collection(db, "orders"),
-      (snap) => {
-        setError(null);
-        const list = snap.docs
-          .map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<AdminOrderDoc, "id">),
-          }))
+    const unsubOrders = onSnapshot(collection(db, "orders"), (snap) => {
+      setOrders(
+        snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<AdminOrderDoc, "id">) }))
           .sort(
             (a, b) =>
               (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
-          );
-        setOrders(list);
-        setLoadingData(false);
-      },
-      () => {
-        setError("Failed to load orders.");
-        setLoadingData(false);
+          )
+      );
+      setLoading(false);
+    });
+
+    const unsubClients = onSnapshot(collection(db, "clients"), (snap) => {
+      setNowMs(Date.now());
+      setClients(
+        snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<AdminClientDoc, "id">),
+        }))
+      );
+    });
+
+    const unsubTickets = onSnapshot(
+      query(
+        collection(db, "tickets"),
+        orderBy("lastMessageAt", "desc"),
+        limit(25)
+      ),
+      (snap) => {
+        setTickets(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<TicketDoc, "id">),
+          }))
+        );
       }
     );
 
-    const unsubHistory = onSnapshot(
-      collection(db, "orderHistory"),
+    const unsubLeads = onSnapshot(
+      query(collection(db, "leads"), orderBy("updatedAt", "desc"), limit(25)),
       (snap) => {
-        const list = snap.docs
-          .map((d) => ({
+        setLeads(
+          snap.docs.map((d) => ({
             id: d.id,
-            ...(d.data() as Omit<AdminOrderDoc, "id">),
+            ...(d.data() as Omit<LeadDoc, "id">),
           }))
-          .sort(
-            (a, b) =>
-              (b.completedAt?.toMillis?.() ?? b.createdAt?.toMillis?.() ?? 0) -
-              (a.completedAt?.toMillis?.() ?? a.createdAt?.toMillis?.() ?? 0)
-          );
-        setHistory(list);
-      },
-      () => {
-        setError("Failed to load order history.");
+        );
       }
     );
 
     return () => {
       unsubOrders();
-      unsubHistory();
+      unsubClients();
+      unsubTickets();
+      unsubLeads();
     };
-  }, [configured, user, isAdmin]);
-
-  async function handleLogout() {
-    const auth = getFirebaseAuth();
-    await signOut(auth);
-    router.replace("/login");
-  }
-
-  async function handleViewSlip(order: AdminOrderDoc) {
-    if (!user || !order.slipPublicId) return;
-    setError(null);
-    setSlipLoadingUid(order.id);
-    try {
-      const idToken = await user.getIdToken();
-      const res = await fetch("/api/admin/slips/url", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({ slipPublicId: order.slipPublicId }),
-      });
-      const data = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !data.url) {
-        throw new Error(data.error || "Could not get slip URL.");
-      }
-      window.open(data.url, "_blank", "noopener,noreferrer");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not open slip.");
-    } finally {
-      setSlipLoadingUid(null);
-    }
-  }
-
-  async function handleDecision(uid: string, status: "approved" | "rejected") {
-    setError(null);
-    setBusyUid(uid);
-    try {
-      const db = getFirebaseDb();
-      await updateDoc(doc(db, "orders", uid), { status });
-      setConfirming(null);
-    } catch {
-      setError(`Could not mark order as ${status}.`);
-    } finally {
-      setBusyUid(null);
-    }
-  }
-
-  if (!configured) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-background px-4">
-        <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 text-sm text-amber-text shadow-sm">
-          Firebase client configuration is missing.
-        </div>
-      </main>
-    );
-  }
-
-  if (authLoading || (!user && !authLoading)) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-background px-4">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-brand" />
-      </main>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-background px-4">
-        <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-sm">
-          <BinkoLogo showWordmark size="sm" />
-          <h1 className="mt-4 text-lg font-semibold text-foreground">
-            Access denied
-          </h1>
-          <p className="mt-1.5 text-sm text-muted">
-            This page requires the Firebase Auth admin claim.
-          </p>
-          <Link
-            href="/"
-            className="mt-4 inline-block rounded-xl border border-border px-3.5 py-2 text-xs font-medium text-foreground hover:bg-surface-subtle"
-          >
-            Back to dashboard
-          </Link>
-        </div>
-      </main>
-    );
-  }
+  }, []);
 
   const pendingOrders = orders.filter((o) => o.status === "pending");
-  const recentOrders = orders.filter((o) => o.status !== "pending");
+  const attentionOrders = orders.filter(
+    (o) => o.status === "approved" || o.status === "failed"
+  );
+  const openTickets = tickets.filter(
+    (t) => t.status === "open" || t.status === "in_progress"
+  );
+  const activeLeads = leads.filter(
+    (l) => l.status !== "converted" && l.status !== "lost"
+  );
+
+  const activeClientsCount =
+    nowMs === null
+      ? clients.length
+      : clients.filter((c) => !c.expiry || c.expiry > nowMs).length;
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-20 border-b border-border bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 lg:px-8">
-          <div className="flex items-center gap-2.5">
-            <BinkoLogo showWordmark size="sm" />
-            <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand-text">
-              Admin
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="rounded-xl border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle"
-          >
-            Log out
-          </button>
-        </div>
-      </header>
+    <div className="space-y-6">
+      {/* KPI Overview */}
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <Link
+          href="/admin/orders"
+          className="rounded-2xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-brand/50"
+        >
+          <p className="text-xs font-medium text-muted">Pending orders</p>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+            {loading ? "—" : pendingOrders.length}
+          </p>
+          <p className="mt-1 text-[11px] text-brand-text">
+            {attentionOrders.length > 0
+              ? `${attentionOrders.length} in progress / failed`
+              : "Review & approve →"}
+          </p>
+        </Link>
 
-      <main className="mx-auto max-w-5xl space-y-5 px-4 py-5 lg:px-8 lg:py-8">
-        {error && (
-          <div
-            role="alert"
-            className="rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger-text"
+        <Link
+          href="/admin/clients"
+          className="rounded-2xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-brand/50"
+        >
+          <p className="text-xs font-medium text-muted">Clients</p>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+            {clients.length}
+          </p>
+          <p className="mt-1 text-[11px] text-teal-text">
+            {activeClientsCount} active · view usage →
+          </p>
+        </Link>
+
+        <Link
+          href="/admin/tickets"
+          className="rounded-2xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-brand/50"
+        >
+          <p className="text-xs font-medium text-muted">Open tickets</p>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+            {openTickets.length}
+          </p>
+          <p className="mt-1 text-[11px] text-muted">
+            {tickets.length} recent total →
+          </p>
+        </Link>
+
+        <Link
+          href="/admin/leads"
+          className="rounded-2xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-brand/50"
+        >
+          <p className="text-xs font-medium text-muted">Active leads</p>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+            {activeLeads.length}
+          </p>
+          <p className="mt-1 text-[11px] text-muted">
+            Manage pipeline →
+          </p>
+        </Link>
+      </section>
+
+      {/* Main Queues */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Pending Orders Preview */}
+        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">
+              Pending orders
+            </h2>
+            <Link
+              href="/admin/orders"
+              className="text-xs font-medium text-brand-text hover:underline"
+            >
+              Open orders →
+            </Link>
+          </div>
+
+          {pendingOrders.length === 0 ? (
+            <p className="mt-3 text-xs text-muted">No pending orders.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-border">
+              {pendingOrders.slice(0, 5).map((order) => (
+                <li
+                  key={order.id}
+                  className="flex items-start justify-between gap-3 py-3 first:pt-1 last:pb-0"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {order.customerName || order.customerEmail || order.id}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {formatPlanName(order.planId)} · {order.months ?? "—"}{" "}
+                      {order.months === 1 ? "month" : "months"} ·{" "}
+                      {order.devices === 2 ? "2 conn" : "1 conn"}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {formatAdminDate(order.createdAt)}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    {typeof order.amount === "number" && (
+                      <p className="text-sm font-semibold tabular-nums">
+                        Rs {order.amount}
+                      </p>
+                    )}
+                    <span className="mt-1 inline-block rounded-full bg-amber-soft px-2 py-0.5 text-[11px] font-medium text-amber-text">
+                      Pending
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* Open Tickets Preview */}
+        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">
+              Open support tickets
+            </h2>
+            <Link
+              href="/admin/tickets"
+              className="text-xs font-medium text-brand-text hover:underline"
+            >
+              Open inbox →
+            </Link>
+          </div>
+
+          {openTickets.length === 0 ? (
+            <p className="mt-3 text-xs text-muted">No open tickets.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-border">
+              {openTickets.slice(0, 5).map((ticket) => (
+                <li
+                  key={ticket.id}
+                  className="flex items-start justify-between gap-3 py-3 first:pt-1 last:pb-0"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      href={`/admin/tickets?id=${encodeURIComponent(ticket.id)}`}
+                      className="block truncate text-sm font-medium text-foreground hover:text-brand-text"
+                    >
+                      {ticket.subject}
+                    </Link>
+                    <p className="mt-0.5 truncate text-xs text-muted">
+                      {ticket.customerName || ticket.customerEmail} ·{" "}
+                      {ticket.category}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {formatAdminDate(ticket.lastMessageAt)}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      ticket.priority === "high"
+                        ? "bg-danger-soft text-danger-text"
+                        : "bg-brand-soft text-brand-text"
+                    }`}
+                  >
+                    {ticket.status === "in_progress" ? "In progress" : "Open"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {/* Recent Leads */}
+      <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-foreground">
+            Recent leads
+          </h2>
+          <Link
+            href="/admin/leads"
+            className="text-xs font-medium text-brand-text hover:underline"
           >
-            {error}
+            Manage leads →
+          </Link>
+        </div>
+
+        {leads.length === 0 ? (
+          <p className="mt-3 text-xs text-muted">
+            No leads recorded yet. Add prospects in the Leads tab.
+          </p>
+        ) : (
+          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {leads.slice(0, 6).map((lead) => (
+              <div
+                key={lead.id}
+                className="rounded-xl border border-border bg-surface-subtle p-3 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate font-semibold text-foreground">
+                    {lead.name}
+                  </p>
+                  <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium capitalize text-muted">
+                    {lead.status}
+                  </span>
+                </div>
+                <p className="mt-1 truncate text-muted">{lead.contact}</p>
+                {lead.source && (
+                  <p className="mt-0.5 truncate text-[11px] text-muted">
+                    Source: {lead.source}
+                  </p>
+                )}
+              </div>
+            ))}
           </div>
         )}
-
-        {/* Mobile/Tablet Quick Switcher (< lg) */}
-        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-surface p-1.5 lg:hidden">
-          <button
-            type="button"
-            onClick={() => setMobileTab("pending")}
-            className={`rounded-xl py-2 text-xs font-semibold transition-colors ${
-              mobileTab === "pending"
-                ? "bg-brand text-white"
-                : "text-muted hover:text-foreground"
-            }`}
-          >
-            Pending ({pendingOrders.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileTab("history")}
-            className={`rounded-xl py-2 text-xs font-semibold transition-colors ${
-              mobileTab === "history"
-                ? "bg-brand text-white"
-                : "text-muted hover:text-foreground"
-            }`}
-          >
-            History ({history.length + recentOrders.length})
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Pending Queue */}
-          <section
-            className={`space-y-3 lg:col-span-7 ${
-              mobileTab === "pending" ? "block" : "hidden lg:block"
-            }`}
-          >
-            <h1 className="hidden text-xs font-semibold uppercase tracking-wider text-muted lg:block">
-              Pending orders ({pendingOrders.length})
-            </h1>
-
-            {loadingData ? (
-              <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
-                Loading orders...
-              </div>
-            ) : pendingOrders.length === 0 ? (
-              <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
-                No pending orders.
-              </div>
-            ) : (
-              pendingOrders.map((order) => (
-                <PendingOrderCard
-                  key={order.id}
-                  order={order}
-                  confirmAction={
-                    confirming?.uid === order.id ? confirming.action : null
-                  }
-                  isBusy={busyUid === order.id}
-                  isSlipLoading={slipLoadingUid === order.id}
-                  onViewSlip={() => handleViewSlip(order)}
-                  onStartConfirm={(action) =>
-                    setConfirming({ uid: order.id, action })
-                  }
-                  onCancelConfirm={() => setConfirming(null)}
-                  onConfirmDecision={(action) =>
-                    handleDecision(order.id, action)
-                  }
-                />
-              ))
-            )}
-          </section>
-
-          {/* Recent & History */}
-          <div
-            className={`lg:col-span-5 ${
-              mobileTab === "history" ? "block" : "hidden lg:block"
-            }`}
-          >
-            <OrderHistoryList recentOrders={recentOrders} history={history} />
-          </div>
-        </div>
-      </main>
+      </section>
     </div>
+  );
+}
+
+export default function AdminDashboardPage() {
+  return (
+    <AdminGuard
+      title="Dashboard"
+      subtitle="Overview of orders, clients, tickets, and leads"
+    >
+      {() => <AdminDashboardContent />}
+    </AdminGuard>
   );
 }

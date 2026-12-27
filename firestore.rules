@@ -6,7 +6,7 @@ rules_version = '2';
 //
 // Collection: clients
 // Document ID: {uid} (matches Firebase Auth UID)
-// Access: Read-only (get) by owner; list and all writes denied (managed by backend script)
+// Access: Read-only (get) by owner; get and list by admin; owner list and all writes denied (managed by backend script)
 //
 // Collection: plans
 // Document ID: {planId}
@@ -35,6 +35,51 @@ rules_version = '2';
 // Fields:
 //   - uid: string (owner's Firebase Auth UID)
 // Access: Read-only by admin or owner (resource.data.uid == request.auth.uid); all writes denied (managed by backend/Admin SDK)
+//
+// Collection: leads
+// Document ID: {leadId}
+// Fields:
+//   - name: string (required, 1..120 chars)
+//   - contact: string (required, 1..160 chars)
+//   - source: string (required, <= 120 chars)
+//   - status: string (required, 'new' | 'contacted' | 'trial' | 'converted' | 'lost')
+//   - notes: string (required, <= 2000 chars)
+//   - createdAt: timestamp (required, == request.time on create, immutable on update)
+//   - updatedAt: timestamp (required, == request.time on create and update)
+// Access: Admin-only CRM (read, create, update, delete)
+//
+// Collection: tickets
+// Document ID: {ticketId}
+// Fields:
+//   - uid: string (required, == request.auth.uid on create, immutable)
+//   - customerName: string (required, <= 120 chars, immutable)
+//   - customerEmail: string (required, <= 160 chars, immutable)
+//   - subject: string (required, 1..160 chars, immutable)
+//   - category: string (required, 'connection' | 'billing' | 'account' | 'other', immutable)
+//   - priority: string (required, 'low' | 'normal' | 'high')
+//   - status: string (required, 'open' on create; admin: 'open' | 'in_progress' | 'resolved' | 'closed'; owner: 'open' | 'closed')
+//   - createdAt: timestamp (required, == request.time on create, immutable)
+//   - updatedAt: timestamp (required, == request.time on create and update)
+//   - lastMessageAt: timestamp (required, == request.time on create and owner update, timestamp on admin update)
+//   - lastMessageBy: string (required, 'client' on create and owner update; 'client' | 'admin' on admin update)
+// Access:
+//   - read: admin or owner (resource.data.uid == request.auth.uid)
+//   - create: authenticated owner
+//   - update: admin or owner (restricted field diffs & values)
+//   - delete: denied
+//
+// Subcollection: tickets/{ticketId}/messages
+// Document ID: {messageId}
+// Fields:
+//   - senderUid: string (required, == request.auth.uid)
+//   - senderName: string (required, <= 120 chars)
+//   - senderRole: string (required, 'admin' for admin, 'client' for ticket owner)
+//   - body: string (required, 1..2000 chars)
+//   - createdAt: timestamp (required, == request.time)
+// Access:
+//   - read: admin or ticket owner
+//   - create: admin (senderRole == 'admin') or ticket owner (senderRole == 'client')
+//   - update, delete: denied
 //
 // ===============================================================
 
@@ -65,6 +110,11 @@ service cloud.firestore {
       return data.keys().hasOnly(fields) && data.keys().hasAll(fields);
     }
 
+    function isTicketOwner(ticketId) {
+      return isAuthenticated() &&
+             get(/databases/$(database)/documents/tickets/$(ticketId)).data.uid == request.auth.uid;
+    }
+
     // ===============================================================
     // Domain Validators
     // ===============================================================
@@ -90,13 +140,81 @@ service cloud.firestore {
              data.createdAt == request.time;
     }
 
+    function isValidLead(data) {
+      return hasExactFields(data, ['name', 'contact', 'source', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 120 &&
+             data.contact is string &&
+             data.contact.size() >= 1 &&
+             data.contact.size() <= 160 &&
+             data.source is string &&
+             data.source.size() <= 120 &&
+             data.status in ['new', 'contacted', 'trial', 'converted', 'lost'] &&
+             data.notes is string &&
+             data.notes.size() <= 2000 &&
+             data.updatedAt == request.time;
+    }
+
+    function isValidTicketCreate(data) {
+      return hasExactFields(data, ['uid', 'customerName', 'customerEmail', 'subject', 'category', 'priority', 'status', 'createdAt', 'updatedAt', 'lastMessageAt', 'lastMessageBy']) &&
+             data.uid is string &&
+             data.uid == request.auth.uid &&
+             data.customerName is string &&
+             data.customerName.size() <= 120 &&
+             data.customerEmail is string &&
+             data.customerEmail.size() <= 160 &&
+             data.subject is string &&
+             data.subject.size() >= 1 &&
+             data.subject.size() <= 160 &&
+             data.category in ['connection', 'billing', 'account', 'other'] &&
+             data.priority in ['low', 'normal', 'high'] &&
+             data.status == 'open' &&
+             data.lastMessageBy == 'client' &&
+             data.createdAt == request.time &&
+             data.updatedAt == request.time &&
+             data.lastMessageAt == request.time;
+    }
+
+    function isValidTicketAdminUpdate(data) {
+      return hasExactFields(data, ['uid', 'customerName', 'customerEmail', 'subject', 'category', 'priority', 'status', 'createdAt', 'updatedAt', 'lastMessageAt', 'lastMessageBy']) &&
+             data.diff(resource.data).affectedKeys().hasOnly(['status', 'priority', 'updatedAt', 'lastMessageAt', 'lastMessageBy']) &&
+             data.status in ['open', 'in_progress', 'resolved', 'closed'] &&
+             data.priority in ['low', 'normal', 'high'] &&
+             data.lastMessageBy in ['client', 'admin'] &&
+             data.updatedAt == request.time &&
+             data.lastMessageAt is timestamp;
+    }
+
+    function isValidTicketOwnerUpdate(data) {
+      return hasExactFields(data, ['uid', 'customerName', 'customerEmail', 'subject', 'category', 'priority', 'status', 'createdAt', 'updatedAt', 'lastMessageAt', 'lastMessageBy']) &&
+             data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'lastMessageAt', 'lastMessageBy']) &&
+             data.status in ['open', 'closed'] &&
+             data.lastMessageBy == 'client' &&
+             data.updatedAt == request.time &&
+             data.lastMessageAt == request.time;
+    }
+
+    function isValidTicketMessage(data) {
+      return hasExactFields(data, ['senderUid', 'senderName', 'senderRole', 'body', 'createdAt']) &&
+             data.senderUid is string &&
+             data.senderUid == request.auth.uid &&
+             data.senderName is string &&
+             data.senderName.size() <= 120 &&
+             data.body is string &&
+             data.body.size() >= 1 &&
+             data.body.size() <= 2000 &&
+             data.createdAt == request.time;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
 
     match /clients/{uid} {
-      allow get: if request.auth != null && request.auth.uid == uid;
-      allow list, write: if false;
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow write: if false;
     }
 
     match /plans/{planId} {
@@ -125,6 +243,37 @@ service cloud.firestore {
       allow read: if isAdmin() ||
                      (isAuthenticated() && resource.data.uid == request.auth.uid);
       allow write: if false;
+    }
+
+    match /leads/{leadId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidLead(request.resource.data) &&
+                       request.resource.data.createdAt == request.time;
+      allow update: if isAdmin() &&
+                       isValidLead(request.resource.data) &&
+                       request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /tickets/{ticketId} {
+      allow read: if isAdmin() ||
+                     (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow create: if isAuthenticated() &&
+                       isValidTicketCreate(request.resource.data);
+      allow update: if (isAdmin() && isValidTicketAdminUpdate(request.resource.data)) ||
+                       (isAuthenticated() &&
+                        resource.data.uid == request.auth.uid &&
+                        isValidTicketOwnerUpdate(request.resource.data));
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isAdmin() || isTicketOwner(ticketId);
+        allow create: if isValidTicketMessage(request.resource.data) &&
+                         ((isAdmin() && request.resource.data.senderRole == 'admin') ||
+                          (isTicketOwner(ticketId) && request.resource.data.senderRole == 'client'));
+        allow update, delete: if false;
+      }
     }
 
     // Default deny for all other paths

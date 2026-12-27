@@ -1,0 +1,49 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { onAuthStateChanged, signOut, type User } from "firebase/auth";
+import { getFirebaseAuth, hasFirebaseConfig } from "@/lib/firebase";
+
+export function useAdminAuth() {
+  const router = useRouter();
+  const configured = hasFirebaseConfig();
+
+  const [user, setUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [authLoading, setAuthLoading] = useState(configured);
+
+  useEffect(() => {
+    if (!configured) return;
+    const auth = getFirebaseAuth();
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      if (!nextUser) {
+        setUser(null);
+        setIsAdmin(false);
+        setAuthLoading(false);
+        router.replace("/login");
+        return;
+      }
+
+      try {
+        const tokenResult = await nextUser.getIdTokenResult(true);
+        setUser(nextUser);
+        setIsAdmin(tokenResult.claims.admin === true);
+      } catch {
+        setUser(nextUser);
+        setIsAdmin(false);
+      } finally {
+        setAuthLoading(false);
+      }
+    });
+    return () => unsubscribe();
+  }, [configured, router]);
+
+  async function logout() {
+    const auth = getFirebaseAuth();
+    await signOut(auth);
+    router.replace("/login");
+  }
+
+  return { configured, user, isAdmin, authLoading, logout };
+}

@@ -16,10 +16,78 @@ export interface AdminOrderDoc {
   completedAt?: Timestamp | null;
 }
 
+export interface AdminClientDoc {
+  id: string;
+  name?: string;
+  email?: string;
+  xuiName?: string;
+  v2rayUrl?: string;
+  planId?: string;
+  devices?: number;
+  upload?: number;
+  download?: number;
+  limit?: number;
+  expiry?: number;
+  periodStart?: number;
+  updatedAt?: Timestamp | null;
+}
+
+export type LeadStatus = "new" | "contacted" | "trial" | "converted" | "lost";
+
+export interface LeadDoc {
+  id: string;
+  name: string;
+  contact: string;
+  source: string;
+  status: LeadStatus;
+  notes: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type TicketStatus = "open" | "in_progress" | "resolved" | "closed";
+export type TicketPriority = "low" | "normal" | "high";
+export type TicketCategory = "connection" | "billing" | "account" | "other";
+
+export interface TicketDoc {
+  id: string;
+  uid: string;
+  customerName: string;
+  customerEmail: string;
+  subject: string;
+  category: TicketCategory;
+  priority: TicketPriority;
+  status: TicketStatus;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+  lastMessageAt?: Timestamp | null;
+  lastMessageBy: "client" | "admin";
+}
+
+export interface TicketMessageDoc {
+  id: string;
+  senderUid: string;
+  senderName: string;
+  senderRole: "client" | "admin";
+  body: string;
+  createdAt?: Timestamp | null;
+}
+
 export function formatAdminDate(ts: Timestamp | null | undefined): string {
   if (!ts || typeof ts.toMillis !== "function") return "—";
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(ts.toMillis()));
+}
+
+export function formatAdminMsDate(ms: number | undefined): string {
+  if (!ms) return "—";
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+  }).format(new Date(ms));
+}
+
+export function formatBytesGb(bytes: number): string {
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 }
