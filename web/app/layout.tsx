@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import {
   Geist,
@@ -5,6 +6,7 @@ import {
   Noto_Sans_Sinhala,
   Noto_Sans_Tamil,
 } from "next/font/google";
+import { MaintenanceGate } from "@/components/MaintenanceGate";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import "./globals.css";
@@ -94,7 +96,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         <ServiceWorkerRegistrar />
-        {children}
+        <Suspense fallback={null}>
+          <MaintenanceGate>{children}</MaintenanceGate>
+        </Suspense>
         <PwaInstallPrompt />
       </body>
     </html>
