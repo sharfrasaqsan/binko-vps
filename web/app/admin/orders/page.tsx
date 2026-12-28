@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
 import { AdminGuard } from "@/components/admin/AdminGuard";
+import { CashOrderForm } from "@/components/admin/CashOrderForm";
 import { OrderHistoryList } from "@/components/admin/OrderHistoryList";
 import { PendingOrderCard } from "@/components/admin/PendingOrderCard";
 import type { AdminOrderDoc } from "@/components/admin/types";
@@ -37,6 +38,8 @@ function AdminOrdersContent({
   const [hasNextHistory, setHasNextHistory] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [cashSuccess, setCashSuccess] = useState<string | null>(null);
+  const [showCashForm, setShowCashForm] = useState(false);
   const [mobileTab, setMobileTab] = useState<"pending" | "history">("pending");
 
   const [confirming, setConfirming] = useState<{
@@ -160,6 +163,38 @@ function AdminOrdersContent({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted">
+          Review bank transfer slips or record in-person cash payments.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setShowCashForm((v) => !v);
+            setCashSuccess(null);
+          }}
+          className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-surface-subtle motion-reduce:transition-none"
+        >
+          {showCashForm ? "Close cash form" : "+ Record cash order"}
+        </button>
+      </div>
+
+      {cashSuccess && (
+        <div
+          role="status"
+          className="border-l-2 border-teal bg-teal-soft/60 px-4 py-3 text-xs text-teal-text"
+        >
+          {cashSuccess}
+        </div>
+      )}
+
+      {showCashForm && (
+        <CashOrderForm
+          onClose={() => setShowCashForm(false)}
+          onSuccess={(msg) => setCashSuccess(msg)}
+        />
+      )}
+
       {error && (
         <div
           role="alert"

@@ -46,6 +46,20 @@ function validOrderData(uid, overrides = {}) {
   };
 }
 
+function validAdminCashOrderData(uid, overrides = {}) {
+  return {
+    uid,
+    planId: "p150",
+    months: 1,
+    devices: 1,
+    paymentMethod: "cash",
+    paymentReference: "CASH-7K3M92",
+    status: "approved",
+    createdAt: serverTimestamp(),
+    ...overrides,
+  };
+}
+
 function validLeadData(overrides = {}) {
   return {
     name: "Charlie",
@@ -1345,6 +1359,86 @@ describe("Firestore security rules", () => {
       });
       await assertSucceeds(
         updateDoc(doc(adminDb, "orders", "alice"), { status: "rejected" })
+      );
+    });
+
+    it("allows admin to create an approved cash order (with optional inboundId / targetClientId) and denies invalid cash orders or non-admin cash orders", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await setDoc(doc(db, "inbounds", "1"), {
+          id: 1,
+          name: "Singapore 1",
+          enable: true,
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+      const aliceDb = testEnv
+        .authenticatedContext("alice", { email_verified: true })
+        .firestore();
+
+      // Admin can create an approved cash order without slipPublicId
+      await assertSucceeds(
+        setDoc(
+          doc(adminDb, "orders", "cash-order-1"),
+          validAdminCashOrderData("alice")
+        )
+      );
+
+      // Admin can create an approved cash order with optional inboundId and targetClientId
+      await assertSucceeds(
+        setDoc(
+          doc(adminDb, "orders", "cash-order-2"),
+          validAdminCashOrderData("alice", {
+            inboundId: 1,
+            targetClientId: "alice",
+          })
+        )
+      );
+
+      // Non-admin cannot create a cash order without slipPublicId
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "cash-order-nonadmin-1"),
+          validAdminCashOrderData("alice", { status: "pending" })
+        )
+      );
+
+      // Non-admin cannot create a cash order with status: 'approved'
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "cash-order-nonadmin-2"),
+          validAdminCashOrderData("alice")
+        )
+      );
+
+      // Non-admin cannot create a cash order even if slipPublicId is added
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "cash-order-nonadmin-3"),
+          validAdminCashOrderData("alice", {
+            slipPublicId: "slips/alice/slip-123.jpg",
+          })
+        )
+      );
+
+      // Admin cannot create a cash order with status: 'completed'
+      await assertFails(
+        setDoc(
+          doc(adminDb, "orders", "cash-order-bad-status"),
+          validAdminCashOrderData("alice", { status: "completed" })
+        )
+      );
+
+      // Admin cannot create a cash order with paymentMethod: 'bank'
+      await assertFails(
+        setDoc(
+          doc(adminDb, "orders", "cash-order-bad-method"),
+          validAdminCashOrderData("alice", { paymentMethod: "bank" })
+        )
       );
     });
   });

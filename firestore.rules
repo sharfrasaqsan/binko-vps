@@ -59,19 +59,20 @@ rules_version = '2';
 // Collection: orders
 // Document ID: {orderId} (multiple orders per user)
 // Fields:
-//   - uid: string (required, == request.auth.uid on create)
+//   - uid: string (required, == request.auth.uid on client create; 1..128 chars on admin cash create)
 //   - planId: string (required, 1..128 chars, no '/', must exist in plans/{planId})
 //   - months: int (required, 1..3)
 //   - devices: int (required, 1 or 2)
+//   - paymentMethod: string (required on admin cash create, 'cash'; omitted on client slip create)
 //   - paymentReference: string (required, 4..32 chars, matches '^[A-Z0-9-]+$')
-//   - slipPublicId: string (required, <= 512 chars, must match '^slips/' + uid + '/.+')
-//   - status: string (required, 'pending' on client create; admin may transition 'pending' -> 'approved' | 'rejected')
+//   - slipPublicId: string (required on client slip create, <= 512 chars, must match '^slips/' + uid + '/.+'; omitted on admin cash create)
+//   - status: string (required, 'pending' on client create; 'approved' on admin cash create; admin may transition 'pending' -> 'approved' | 'rejected')
 //   - createdAt: timestamp (required, == request.time on create)
 //   - targetClientId: string (optional, 1..128 chars, no '/', must exist in clients/{targetClientId} owned by uid; present for renewals)
 //   - inboundId: int (optional, >= 1, must exist in inbounds/{string(inboundId)} with enable == true)
 // Access:
 //   - read: owner (resource.data.uid == request.auth.uid) or admin
-//   - create: authenticated user with verified email and valid order payload
+//   - create: authenticated user with verified email and valid slip order payload, or admin with valid approved cash order payload
 //   - update: admin only (when existing status is 'pending', only 'status' changed to 'approved' or 'rejected')
 //   - delete: denied
 //
@@ -249,6 +250,33 @@ service cloud.firestore {
              data.createdAt == request.time;
     }
 
+    function isValidAdminCashOrder(data) {
+      return data.keys().hasAll(['uid', 'planId', 'months', 'devices', 'paymentMethod', 'paymentReference', 'status', 'createdAt']) &&
+             data.keys().hasOnly(['uid', 'planId', 'months', 'devices', 'paymentMethod', 'paymentReference', 'status', 'createdAt', 'targetClientId', 'inboundId']) &&
+             data.uid is string &&
+             data.uid.size() >= 1 &&
+             data.uid.size() <= 128 &&
+             data.paymentMethod == 'cash' &&
+             data.status == 'approved' &&
+             data.months is int &&
+             data.months >= 1 &&
+             data.months <= 3 &&
+             data.devices is int &&
+             (data.devices == 1 || data.devices == 2) &&
+             data.planId is string &&
+             data.planId.size() > 0 &&
+             data.planId.size() <= 128 &&
+             !data.planId.matches('.*/.*') &&
+             exists(/databases/$(database)/documents/plans/$(data.planId)) &&
+             data.paymentReference is string &&
+             data.paymentReference.size() >= 4 &&
+             data.paymentReference.size() <= 32 &&
+             data.paymentReference.matches('^[A-Z0-9-]+$') &&
+             data.createdAt == request.time &&
+             isValidOrderTargetClient(data, data.uid) &&
+             isValidOrderInboundId(data);
+    }
+
     function isValidLead(data) {
       return hasExactFields(data, ['name', 'contact', 'source', 'status', 'notes', 'createdAt', 'updatedAt']) &&
              data.name is string &&
@@ -359,8 +387,8 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow read: if isAdmin() ||
                      (isAuthenticated() && resource.data.uid == request.auth.uid);
-      allow create: if isEmailVerified() &&
-                       isValidOrder(request.resource.data, request.auth.uid);
+      allow create: if (isEmailVerified() && isValidOrder(request.resource.data, request.auth.uid)) ||
+                       (isAdmin() && isValidAdminCashOrder(request.resource.data));
       allow update: if isAdmin() &&
                        resource.data.status == 'pending' &&
                        request.resource.data.status in ['approved', 'rejected'] &&

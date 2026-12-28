@@ -26,6 +26,7 @@ export interface AdminClientDoc {
   email?: string;
   phone?: string;
   xuiName?: string;
+  inboundId?: number;
   v2rayUrl?: string;
   planId?: string;
   devices?: number;

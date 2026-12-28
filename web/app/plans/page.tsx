@@ -48,6 +48,9 @@ export default function PlansPage() {
 
   const [orders, setOrders] = useState<OrderDoc[]>([]);
   const [orderLoading, setOrderLoading] = useState(true);
+  const [buildingToastIds, setBuildingToastIds] = useState<string[]>([]);
+  const [completedToastIds, setCompletedToastIds] = useState<string[]>([]);
+  const prevOrderStatusRef = useRef<Record<string, string>>({});
   const [renewClientId, setRenewClientId] = useState<string | null>(null);
   const [clientSub, setClientSub] = useState<ClientSubscription | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
@@ -215,6 +218,42 @@ export default function PlansPage() {
             (a, b) =>
               (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
           );
+
+        const newlyCompleted: string[] = [];
+        for (const ord of list) {
+          if (!ord.id || !ord.status) continue;
+          const prevStatus = prevOrderStatusRef.current[ord.id];
+          if (
+            prevStatus &&
+            prevStatus !== "completed" &&
+            ord.status === "completed"
+          ) {
+            try {
+              const seenKey = `binko_seen_completed_${ord.id}`;
+              if (!window.localStorage.getItem(seenKey)) {
+                newlyCompleted.push(ord.id);
+                window.localStorage.setItem(seenKey, "1");
+              }
+            } catch {
+              newlyCompleted.push(ord.id);
+            }
+          }
+          prevOrderStatusRef.current[ord.id] = ord.status;
+        }
+        if (newlyCompleted.length > 0) {
+          setBuildingToastIds((prev) =>
+            Array.from(new Set([...prev, ...newlyCompleted]))
+          );
+          setTimeout(() => {
+            setBuildingToastIds((prev) =>
+              prev.filter((id) => !newlyCompleted.includes(id))
+            );
+            setCompletedToastIds((prev) =>
+              Array.from(new Set([...prev, ...newlyCompleted]))
+            );
+          }, 1800);
+        }
+
         setOrders(list);
         setOrderLoading(false);
       },
@@ -310,14 +349,22 @@ export default function PlansPage() {
       : null;
 
   const selectedPlan = plans.find((p) => p.id === effectivePlanId) ?? null;
-  const openOrRecentOrders = orders.filter(
-    (o) =>
-      o.status === "pending" ||
-      o.status === "approved" ||
-      o.status === "processing" ||
-      o.status === "rejected" ||
-      o.status === "failed"
-  );
+  const openOrRecentOrders = orders
+    .map((o) =>
+      o.id && o.status === "completed" && buildingToastIds.includes(o.id)
+        ? { ...o, status: "processing" as const }
+        : o
+    )
+    .filter(
+      (o) =>
+        o.status === "pending" ||
+        o.status === "approved" ||
+        o.status === "processing" ||
+        o.status === "rejected" ||
+        o.status === "failed" ||
+        (o.status === "completed" &&
+          Boolean(o.id && completedToastIds.includes(o.id)))
+    );
 
   return (
     <AppShell
@@ -361,7 +408,18 @@ export default function PlansPage() {
         {!orderLoading && openOrRecentOrders.length > 0 && (
           <div className="space-y-4">
             {openOrRecentOrders.slice(0, 3).map((ord) => (
-              <OrderStatusCard key={ord.id ?? ord.planId} order={ord} />
+              <OrderStatusCard
+                key={ord.id ?? ord.planId}
+                order={ord}
+                onDismiss={
+                  ord.status === "completed" && ord.id
+                    ? () =>
+                        setCompletedToastIds((prev) =>
+                          prev.filter((id) => id !== ord.id)
+                        )
+                    : undefined
+                }
+              />
             ))}
           </div>
         )}
