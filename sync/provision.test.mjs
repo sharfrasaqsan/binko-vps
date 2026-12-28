@@ -5,6 +5,7 @@ import {
   MONTH_MS,
   buildNewXuiName,
   createXuiClient,
+  processAdminClientEdits,
   processApprovedOrders,
   processPeriodicResets,
 } from "./provision.mjs";
@@ -968,5 +969,74 @@ describe("provision.mjs", () => {
     assert.ok(panel.clients["sharfrasaqsan-RCE4-ordS"]);
     assert.equal(panel.clients["sharfrasaqsan-RCE4"].totalGB, 500 * BYTES_PER_GB);
     assert.equal(panel.clients["sharfrasaqsan-RCE4-ordS"].totalGB, 150 * BYTES_PER_GB);
+  });
+
+  it("applies admin clientEdits to 3X-UI and skips periodic resets when manualOverride is true", async () => {
+    const now = 1_700_000_000_000;
+    const db = createInMemoryFirestore({
+      clients: {
+        c1: {
+          uid: "u1",
+          xuiName: "alice-u1",
+          planId: "p150",
+          devices: 1,
+          limit: 150 * BYTES_PER_GB,
+          expiry: now + 10 * 86_400_000,
+          paidUntil: now + 10 * 86_400_000,
+          periodStart: now - 35 * 86_400_000,
+          lastResetPeriod: 0,
+        },
+      },
+      clientEdits: {
+        c1: {
+          clientId: "c1",
+          planId: "unlimited",
+          devices: 2,
+          limit: 0,
+          expiry: 0,
+          manualOverride: true,
+          status: "pending",
+        },
+      },
+    });
+    const panel = createMockPanel({
+      existingClients: {
+        "alice-u1": {
+          email: "alice-u1",
+          totalGB: 150 * BYTES_PER_GB,
+          expiryTime: now + 10 * 86_400_000,
+          limitIp: 1,
+          limitHwid: 1,
+          up: 1000,
+          down: 2000,
+        },
+      },
+    });
+
+    const editRes = await processAdminClientEdits({
+      db,
+      xui: panel.xui,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(editRes.applied, 1);
+    assert.equal(editRes.failed, 0);
+    assert.equal(panel.clients["alice-u1"].totalGB, 0);
+    assert.equal(panel.clients["alice-u1"].expiryTime, 0);
+    assert.equal(panel.clients["alice-u1"].limitIp, 2);
+    assert.equal(db._dump("clients").c1.planId, "unlimited");
+    assert.equal(db._dump("clients").c1.manualOverride, true);
+    assert.equal(db._dump("clientEdits").c1.status, "applied");
+
+    const resetRes = await processPeriodicResets({
+      db,
+      xui: panel.xui,
+      now,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+    assert.equal(resetRes.resetCount, 0);
+    assert.equal(panel.clients["alice-u1"].up, 1000);
   });
 });

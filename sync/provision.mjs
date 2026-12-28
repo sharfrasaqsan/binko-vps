@@ -673,7 +673,9 @@ export async function processPeriodicResets({
     const periodStart = data?.periodStart;
 
     // Only reset clients created or renewed through an order (have paidUntil & periodStart)
+    // and not locked by manualOverride
     if (
+      data?.manualOverride === true ||
       typeof xuiName !== "string" ||
       !xuiName.trim() ||
       typeof paidUntil !== "number" ||
@@ -720,6 +722,115 @@ export async function processPeriodicResets({
   }
 
   return { resetCount, failed };
+}
+
+export async function processAdminClientEdits({
+  db,
+  xui,
+  dryRun = false,
+  serverTimestamp = () => FieldValue.serverTimestamp(),
+  log = console,
+}) {
+  const editsSnap = await db
+    .collection("clientEdits")
+    .where("status", "==", "pending")
+    .get();
+
+  let applied = 0;
+  let failed = 0;
+
+  for (const editDoc of editsSnap.docs) {
+    const editData = editDoc.data();
+    const clientId =
+      typeof editData?.clientId === "string" && editData.clientId.trim()
+        ? editData.clientId.trim()
+        : editDoc.id;
+
+    try {
+      const clientRef = db.collection("clients").doc(clientId);
+      const clientSnap = await clientRef.get();
+      if (!clientSnap.exists) {
+        throw new Error(`Client "${clientId}" not found`);
+      }
+      const clientData = clientSnap.data();
+      const xuiName = clientData?.xuiName;
+      if (typeof xuiName !== "string" || !xuiName.trim()) {
+        throw new Error(`Client "${clientId}" has no xuiName`);
+      }
+
+      const planId =
+        typeof editData.planId === "string" && editData.planId.trim()
+          ? editData.planId.trim()
+          : clientData.planId || "p150";
+      const devices = editData.devices === 2 ? 2 : 1;
+      const limit =
+        typeof editData.limit === "number" && editData.limit >= 0
+          ? editData.limit
+          : 0;
+      const expiry =
+        typeof editData.expiry === "number" && editData.expiry >= 0
+          ? editData.expiry
+          : 0;
+      const manualOverride = Boolean(editData.manualOverride);
+
+      if (dryRun) {
+        log.log(
+          `[dry-run] clientEdits/${clientId} (${xuiName}):`,
+          JSON.stringify({ planId, devices, limit, expiry, manualOverride })
+        );
+        applied += 1;
+        continue;
+      }
+
+      const existingRemote = await xui.getClient(xuiName.trim());
+      if (!existingRemote) {
+        throw new Error(`3X-UI client "${xuiName}" not found`);
+      }
+
+      await xui.updateClient(xuiName.trim(), {
+        ...existingRemote,
+        email: xuiName.trim(),
+        totalGB: limit,
+        expiryTime: expiry,
+        limitIp: devices,
+        limitHwid: devices,
+        enable: true,
+      });
+
+      const ts = serverTimestampOrNow(serverTimestamp);
+      await clientRef.set(
+        {
+          planId,
+          devices,
+          limit,
+          expiry,
+          paidUntil: expiry,
+          manualOverride,
+          updatedAt: ts,
+        },
+        { merge: true }
+      );
+
+      await editDoc.ref.set(
+        { status: "applied", appliedAt: ts },
+        { merge: true }
+      );
+
+      log.log(`Applied clientEdits/${clientId} (${xuiName})`);
+      applied += 1;
+    } catch (err) {
+      failed += 1;
+      const message = err instanceof Error ? err.message : String(err);
+      log.error(`Failed clientEdits/${clientId}: ${message}`);
+      if (!dryRun) {
+        await editDoc.ref
+          .set({ status: "failed", error: message }, { merge: true })
+          .catch(() => {});
+      }
+    }
+  }
+
+  return { applied, failed };
 }
 
 function initFirebase(credentialsPath) {
@@ -770,13 +881,19 @@ async function main() {
     dryRun,
   });
 
+  const editResult = await processAdminClientEdits({
+    db,
+    xui,
+    dryRun,
+  });
+
   console.log(
-    `Done. orders=${orderResult.processed} resets=${resetResult.resetCount} failed=${
-      orderResult.failed + resetResult.failed
+    `Done. orders=${orderResult.processed} resets=${resetResult.resetCount} edits=${editResult.applied} failed=${
+      orderResult.failed + resetResult.failed + editResult.failed
     }${dryRun ? " (dry-run)" : ""}`
   );
 
-  if (orderResult.failed + resetResult.failed > 0) {
+  if (orderResult.failed + resetResult.failed + editResult.failed > 0) {
     process.exitCode = 1;
   }
 }

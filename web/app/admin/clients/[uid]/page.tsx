@@ -9,6 +9,8 @@ import {
   limit,
   onSnapshot,
   query,
+  serverTimestamp,
+  setDoc,
   updateDoc,
   where,
 } from "firebase/firestore";
@@ -25,7 +27,18 @@ import {
   type AdminOrderDoc,
   type TicketDoc,
 } from "@/components/admin/types";
-import { formatPlanName } from "@/components/plans/types";
+import { formatPlanName, type PlanDoc } from "@/components/plans/types";
+
+const BYTES_PER_GB = 1024 ** 3;
+
+function toLocalDatetimeInput(ms: number | undefined): string {
+  if (!ms || ms <= 0) return "";
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
 
 function AdminClientProfileContent({ uid }: { uid: string }) {
   const [client, setClient] = useState<AdminClientDoc | null>(null);
@@ -42,6 +55,18 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
   const [phoneInput, setPhoneInput] = useState("");
   const [savingPhone, setSavingPhone] = useState(false);
   const [phoneSaved, setPhoneSaved] = useState(false);
+  const [plans, setPlans] = useState<PlanDoc[]>([]);
+  const [editPlanId, setEditPlanId] = useState("p150");
+  const [editLimitGb, setEditLimitGb] = useState("150");
+  const [editDevices, setEditDevices] = useState<1 | 2>(1);
+  const [editExpiryInput, setEditExpiryInput] = useState("");
+  const [editManualOverride, setEditManualOverride] = useState(false);
+  const [editSyncStatus, setEditSyncStatus] = useState<{
+    status?: string;
+    error?: string;
+  } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editSaved, setEditSaved] = useState(false);
   const [historyPage, setHistoryPage] = useState(0);
   const [ticketsPage, setTicketsPage] = useState(0);
 
@@ -57,6 +82,15 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
           const data = snap.data() as Omit<AdminClientDoc, "id">;
           setClient({ id: snap.id, ...data });
           setPhoneInput(data.phone ?? "");
+          setEditPlanId(data.planId || "p150");
+          setEditLimitGb(
+            typeof data.limit === "number"
+              ? String(Math.round(data.limit / BYTES_PER_GB))
+              : "0"
+          );
+          setEditDevices(data.devices === 2 ? 2 : 1);
+          setEditExpiryInput(toLocalDatetimeInput(data.expiry));
+          setEditManualOverride(Boolean(data.manualOverride));
         } else {
           setClient(null);
         }
@@ -121,12 +155,41 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       }
     );
 
+    const unsubPlans = onSnapshot(collection(db, "plans"), (snap) => {
+      const list: PlanDoc[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            gb: typeof data.gb === "number" ? data.gb : 0,
+            prices: {},
+            extraDevicePrice: 0,
+          };
+        })
+        .sort((a, b) => {
+          const aVal = a.gb === 0 ? Number.POSITIVE_INFINITY : a.gb;
+          const bVal = b.gb === 0 ? Number.POSITIVE_INFINITY : b.gb;
+          return aVal - bVal;
+        });
+      setPlans(list);
+    });
+
+    const unsubEdit = onSnapshot(doc(db, "clientEdits", uid), (snap) => {
+      setEditSyncStatus(
+        snap.exists()
+          ? (snap.data() as { status?: string; error?: string })
+          : null
+      );
+    });
+
     return () => {
       unsubClient();
       unsubUser();
       unsubOrder();
       unsubHistory();
       unsubTickets();
+      unsubPlans();
+      unsubEdit();
     };
   }, [uid]);
 
@@ -145,6 +208,55 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       setError("Could not save WhatsApp number.");
     } finally {
       setSavingPhone(false);
+    }
+  }
+
+  async function handleSaveClientEdit(e: React.FormEvent) {
+    e.preventDefault();
+    const gbNum = Number(editLimitGb);
+    if (!Number.isFinite(gbNum) || gbNum < 0) {
+      setError("Data limit must be 0 (Unlimited) or higher.");
+      return;
+    }
+    const expiryMs = editExpiryInput
+      ? new Date(editExpiryInput).getTime()
+      : 0;
+    if (editExpiryInput && (!Number.isFinite(expiryMs) || expiryMs < 0)) {
+      setError("Invalid expiry date.");
+      return;
+    }
+
+    const limitBytes = Math.round(gbNum * BYTES_PER_GB);
+    const expiryRounded = Math.round(expiryMs);
+
+    setError(null);
+    setEditSaved(false);
+    setSavingEdit(true);
+    try {
+      const db = getFirebaseDb();
+      await updateDoc(doc(db, "clients", uid), {
+        planId: editPlanId,
+        devices: editDevices,
+        limit: limitBytes,
+        expiry: expiryRounded,
+        paidUntil: expiryRounded,
+        manualOverride: editManualOverride,
+      });
+      await setDoc(doc(db, "clientEdits", uid), {
+        clientId: uid,
+        planId: editPlanId,
+        devices: editDevices,
+        limit: limitBytes,
+        expiry: expiryRounded,
+        manualOverride: editManualOverride,
+        status: "pending",
+        updatedAt: serverTimestamp(),
+      });
+      setEditSaved(true);
+    } catch {
+      setError("Could not save client changes. Check Firestore rules.");
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -372,6 +484,143 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
             {phoneSaved && (
               <span className="text-xs font-medium text-teal-text">Saved</span>
             )}
+          </form>
+
+          <form
+            onSubmit={handleSaveClientEdit}
+            className="mt-5 space-y-3 border-t border-border pt-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-semibold text-foreground">
+                Edit subscription &amp; sync to 3X-UI
+              </h4>
+              {editSyncStatus?.status && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                    editSyncStatus.status === "applied"
+                      ? "bg-teal-soft text-teal-text"
+                      : editSyncStatus.status === "failed"
+                      ? "bg-danger-soft text-danger-text"
+                      : "bg-amber-soft text-amber-text"
+                  }`}
+                >
+                  3X-UI sync: {editSyncStatus.status}
+                </span>
+              )}
+            </div>
+
+            {editSyncStatus?.status === "failed" && editSyncStatus.error && (
+              <p className="text-xs text-danger-text">{editSyncStatus.error}</p>
+            )}
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div>
+                <label className="block text-[11px] font-medium text-muted">
+                  Plan
+                </label>
+                <select
+                  value={editPlanId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setEditPlanId(nextId);
+                    const matched = plans.find((p) => p.id === nextId);
+                    if (matched) setEditLimitGb(String(matched.gb));
+                    setEditSaved(false);
+                  }}
+                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground focus:border-foreground focus:outline-none"
+                >
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {formatPlanName(p.id, p.gb)}
+                    </option>
+                  ))}
+                  {!plans.some((p) => p.id === editPlanId) && (
+                    <option value={editPlanId}>
+                      {formatPlanName(editPlanId)}
+                    </option>
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-muted">
+                  Data (GB, 0=Unlim)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={editLimitGb}
+                  onChange={(e) => {
+                    setEditLimitGb(e.target.value);
+                    setEditSaved(false);
+                  }}
+                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-2.5 py-1.5 text-xs tabular-nums text-foreground focus:border-foreground focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-muted">
+                  Connections
+                </label>
+                <select
+                  value={editDevices}
+                  onChange={(e) => {
+                    setEditDevices(Number(e.target.value) as 1 | 2);
+                    setEditSaved(false);
+                  }}
+                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground focus:border-foreground focus:outline-none"
+                >
+                  <option value={1}>1 connection</option>
+                  <option value={2}>2 connections</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-muted">
+                  Expiry (blank = No expiry)
+                </label>
+                <input
+                  type="datetime-local"
+                  value={editExpiryInput}
+                  onChange={(e) => {
+                    setEditExpiryInput(e.target.value);
+                    setEditSaved(false);
+                  }}
+                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground focus:border-foreground focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-xs text-muted">
+                <input
+                  type="checkbox"
+                  checked={editManualOverride}
+                  onChange={(e) => {
+                    setEditManualOverride(e.target.checked);
+                    setEditSaved(false);
+                  }}
+                  className="h-4 w-4 rounded border-border accent-brand"
+                />
+                Skip 30-day auto-reset (keep manual quota/expiry)
+              </label>
+
+              <div className="flex items-center gap-3">
+                {editSaved && (
+                  <span className="text-xs font-medium text-teal-text">
+                    Queued for 3X-UI sync
+                  </span>
+                )}
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 motion-reduce:transition-none"
+                >
+                  {savingEdit ? "Saving..." : "Save & sync to 3X-UI"}
+                </button>
+              </div>
+            </div>
           </form>
 
           {currentOrder && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   collection,
   doc,
@@ -17,8 +17,9 @@ import { AdminGuard } from "@/components/admin/AdminGuard";
 import { CashOrderForm } from "@/components/admin/CashOrderForm";
 import { OrderHistoryList } from "@/components/admin/OrderHistoryList";
 import { PendingOrderCard } from "@/components/admin/PendingOrderCard";
-import type { AdminOrderDoc } from "@/components/admin/types";
+import type { AdminClientDoc, AdminOrderDoc } from "@/components/admin/types";
 import { ListSkeleton } from "@/components/LoadingSkeleton";
+import { computeOrderTotal, type PlanDoc } from "@/components/plans/types";
 
 const HISTORY_PAGE_SIZE = 10;
 
@@ -29,6 +30,13 @@ function AdminOrdersContent({
 }) {
   const [orders, setOrders] = useState<AdminOrderDoc[]>([]);
   const [history, setHistory] = useState<AdminOrderDoc[]>([]);
+  const [usersMap, setUsersMap] = useState<
+    Record<string, { name?: string; phone?: string }>
+  >({});
+  const [clientsByUid, setClientsByUid] = useState<
+    Record<string, AdminClientDoc>
+  >({});
+  const [plansMap, setPlansMap] = useState<Record<string, PlanDoc>>({});
   const [historyPage, setHistoryPage] = useState(0);
   const [historyCursors, setHistoryCursors] = useState<QueryDocumentSnapshot[]>(
     []
@@ -73,8 +81,55 @@ function AdminOrdersContent({
       }
     );
 
+    const unsubUsers = onSnapshot(
+      query(collection(db, "users"), limit(500)),
+      (snap) => {
+        const map: Record<string, { name?: string; phone?: string }> = {};
+        for (const d of snap.docs) {
+          map[d.id] = d.data() as { name?: string; phone?: string };
+        }
+        setUsersMap(map);
+      }
+    );
+
+    const unsubClients = onSnapshot(
+      query(collection(db, "clients"), limit(500)),
+      (snap) => {
+        const map: Record<string, AdminClientDoc> = {};
+        for (const d of snap.docs) {
+          const c = { id: d.id, ...(d.data() as Omit<AdminClientDoc, "id">) };
+          const ownerUid = c.uid || c.id;
+          if (!map[ownerUid]) map[ownerUid] = c;
+        }
+        setClientsByUid(map);
+      }
+    );
+
+    const unsubPlans = onSnapshot(collection(db, "plans"), (snap) => {
+      const map: Record<string, PlanDoc> = {};
+      for (const d of snap.docs) {
+        const data = d.data();
+        map[d.id] = {
+          id: d.id,
+          gb: typeof data.gb === "number" ? data.gb : 0,
+          prices:
+            data.prices && typeof data.prices === "object"
+              ? (data.prices as Record<string, number>)
+              : {},
+          extraDevicePrice:
+            typeof data.extraDevicePrice === "number"
+              ? data.extraDevicePrice
+              : 0,
+        };
+      }
+      setPlansMap(map);
+    });
+
     return () => {
       unsubOrders();
+      unsubUsers();
+      unsubClients();
+      unsubPlans();
     };
   }, []);
 
@@ -158,8 +213,55 @@ function AdminOrdersContent({
     }
   }
 
-  const pendingOrders = orders.filter((o) => o.status === "pending");
-  const recentOrders = orders.filter((o) => o.status !== "pending");
+  const enrichOrder = useMemo(() => {
+    return (order: AdminOrderDoc): AdminOrderDoc => {
+      const ownerUid = order.uid || order.id;
+      const u = usersMap[ownerUid];
+      const c = clientsByUid[ownerUid];
+      const plan = order.planId ? (plansMap[order.planId] ?? null) : null;
+      const months =
+        order.months === 1 || order.months === 2 || order.months === 3
+          ? order.months
+          : 1;
+      const devices: 1 | 2 = order.devices === 2 ? 2 : 1;
+
+      const resolvedName =
+        order.customerName?.trim() ||
+        u?.name?.trim() ||
+        c?.name?.trim() ||
+        c?.xuiName?.trim() ||
+        undefined;
+      const resolvedEmail =
+        order.customerEmail?.trim() ||
+        c?.email?.trim() ||
+        u?.phone?.trim() ||
+        ownerUid;
+      const resolvedAmount =
+        typeof order.amount === "number"
+          ? order.amount
+          : computeOrderTotal(plan, months, devices);
+
+      return {
+        ...order,
+        ...(resolvedName ? { customerName: resolvedName } : {}),
+        ...(resolvedEmail ? { customerEmail: resolvedEmail } : {}),
+        ...(typeof resolvedAmount === "number" ? { amount: resolvedAmount } : {}),
+      };
+    };
+  }, [usersMap, clientsByUid, plansMap]);
+
+  const pendingOrders = orders
+    .filter((o) => o.status === "pending")
+    .map(enrichOrder);
+  const recentOrders = orders
+    .filter(
+      (o) =>
+        o.status === "approved" ||
+        o.status === "processing" ||
+        o.status === "failed"
+    )
+    .map(enrichOrder);
+  const enrichedHistory = history.map(enrichOrder);
 
   return (
     <div className="space-y-6">
@@ -278,7 +380,7 @@ function AdminOrdersContent({
         >
           <OrderHistoryList
             recentOrders={recentOrders}
-            history={history}
+            history={enrichedHistory}
             page={historyPage}
             hasNext={hasNextHistory}
             onPrevPage={() => setHistoryPage((p) => Math.max(0, p - 1))}

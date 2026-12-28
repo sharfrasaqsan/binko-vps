@@ -20,11 +20,19 @@ rules_version = '2';
 // Document ID: {clientId} (legacy {uid} or generated {clientId} with uid field)
 // Fields:
 //   - uid: string (optional on legacy {uid} docs, required on multi-subscription docs; owner's Firebase Auth UID)
-//   - phone: string (optional, <= 32 chars, admin-editable only)
+//   - phone: string (optional, <= 32 chars, admin-editable)
+//   - planId: string (optional, 1..128 chars, admin-editable)
+//   - devices: int (optional, 1 or 2, admin-editable)
+//   - limit: int (optional, >= 0, admin-editable)
+//   - expiry: int (optional, >= 0, admin-editable)
+//   - paidUntil: int (optional, >= 0, admin-editable)
+//   - manualOverride: bool (optional, admin-editable)
+//   - pendingPanelSync: bool (optional, admin-editable)
+//   - updatedAt: timestamp (optional, == request.time when modified, admin-editable)
 // Access:
 //   - get: admin or owner (clientId == request.auth.uid || resource.data.uid == request.auth.uid)
 //   - list: admin or owner query (resource.data.uid == request.auth.uid)
-//   - update: admin may update only 'phone'
+//   - update: admin may update only ['phone', 'planId', 'devices', 'limit', 'expiry', 'paidUntil', 'manualOverride', 'pendingPanelSync', 'updatedAt']
 //   - create, delete: denied (managed by backend script)
 //
 // Collection: serverStats
@@ -176,10 +184,35 @@ service cloud.firestore {
              data.updatedAt == request.time;
     }
 
-    function isValidClientPhoneUpdate(data) {
-      return data.diff(resource.data).affectedKeys().hasOnly(['phone']) &&
-             data.phone is string &&
-             data.phone.size() <= 32;
+    function isValidClientAdminUpdate(data) {
+      return data.diff(resource.data).affectedKeys().hasOnly(['phone', 'planId', 'devices', 'limit', 'expiry', 'paidUntil', 'manualOverride', 'pendingPanelSync', 'updatedAt']) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+             (!('planId' in data) || (data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 128)) &&
+             (!('devices' in data) || (data.devices is int && (data.devices == 1 || data.devices == 2))) &&
+             (!('limit' in data) || (data.limit is int && data.limit >= 0)) &&
+             (!('expiry' in data) || (data.expiry is int && data.expiry >= 0)) &&
+             (!('paidUntil' in data) || (data.paidUntil is int && data.paidUntil >= 0)) &&
+             (!('manualOverride' in data) || (data.manualOverride is bool)) &&
+             (!('pendingPanelSync' in data) || (data.pendingPanelSync is bool)) &&
+             (!('updatedAt' in data.diff(resource.data).affectedKeys()) || data.updatedAt == request.time);
+    }
+
+    function isValidAdminClientEdit(data, clientId) {
+      return hasExactFields(data, ['clientId', 'planId', 'devices', 'limit', 'expiry', 'manualOverride', 'status', 'updatedAt']) &&
+             data.clientId is string &&
+             data.clientId == clientId &&
+             data.planId is string &&
+             data.planId.size() >= 1 &&
+             data.planId.size() <= 128 &&
+             data.devices is int &&
+             (data.devices == 1 || data.devices == 2) &&
+             data.limit is int &&
+             data.limit >= 0 &&
+             data.expiry is int &&
+             data.expiry >= 0 &&
+             data.manualOverride is bool &&
+             data.status == 'pending' &&
+             data.updatedAt == request.time;
     }
 
     function isValidInboundAdminUpdate(data) {
@@ -364,7 +397,13 @@ service cloud.firestore {
       allow list: if isAdmin() ||
                      (isAuthenticated() && resource.data.uid == request.auth.uid);
       allow create, delete: if false;
-      allow update: if isAdmin() && isValidClientPhoneUpdate(request.resource.data);
+      allow update: if isAdmin() && isValidClientAdminUpdate(request.resource.data);
+    }
+
+    match /clientEdits/{clientId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && isValidAdminClientEdit(request.resource.data, clientId);
+      allow delete: if false;
     }
 
     match /serverStats/{monthId} {

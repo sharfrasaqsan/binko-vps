@@ -37,6 +37,7 @@ export interface AdminClientDoc {
   limit?: number;
   expiry?: number;
   periodStart?: number;
+  manualOverride?: boolean;
   updatedAt?: Timestamp | null;
 }
 

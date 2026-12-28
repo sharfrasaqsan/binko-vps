@@ -269,7 +269,7 @@ function AdminDashboardContent() {
       <section className="grid grid-cols-2 divide-y divide-border border-y border-border lg:grid-cols-5 lg:divide-x lg:divide-y-0">
         <Link
           href="/admin/orders"
-          className="px-4 py-4 transition-colors hover:bg-surface-subtle/60 first:pl-0 motion-reduce:transition-none"
+          className="px-4 py-4 transition-colors hover:bg-surface-subtle/60 lg:pl-0 motion-reduce:transition-none"
         >
           <p className="text-xs font-medium text-muted">Pending orders</p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">

@@ -331,7 +331,11 @@ export default function DashboardPage() {
       : "healthy";
 
   const subtitleParts: string[] = [];
-  if (record?.planId) subtitleParts.push(formatPlanName(record.planId));
+  if (record?.limit === 0) {
+    subtitleParts.push("Unlimited");
+  } else if (record?.planId) {
+    subtitleParts.push(formatPlanName(record.planId));
+  }
   if (typeof record?.devices === "number") {
     subtitleParts.push(
       record.devices === 2 ? "2 connections" : "1 connection"

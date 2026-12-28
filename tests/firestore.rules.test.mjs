@@ -509,7 +509,7 @@ describe("Firestore security rules", () => {
         setDoc(doc(adminDb, "clients", "alice"), { name: "Modified" })
       );
       await assertFails(
-        updateDoc(doc(adminDb, "clients", "alice"), { limit: 0 })
+        updateDoc(doc(adminDb, "clients", "alice"), { upload: 0 })
       );
       await assertFails(deleteDoc(doc(adminDb, "clients", "alice")));
     });
@@ -531,23 +531,67 @@ describe("Firestore security rules", () => {
         updateDoc(doc(adminDb, "clients", "alice"), { phone: "" })
       );
 
-      // Admin cannot update other fields alone or alongside phone
-      await assertFails(
-        updateDoc(doc(adminDb, "clients", "alice"), { limit: 0 })
-      );
-      await assertFails(
-        updateDoc(doc(adminDb, "clients", "alice"), { expiry: 999999999 })
-      );
-      await assertFails(
-        updateDoc(doc(adminDb, "clients", "alice"), { planId: "p500" })
-      );
-      await assertFails(
-        updateDoc(doc(adminDb, "clients", "alice"), { devices: 2 })
-      );
-      await assertFails(
+      // Admin can update subscription fields (planId, devices, limit, expiry, paidUntil, manualOverride)
+      await assertSucceeds(
         updateDoc(doc(adminDb, "clients", "alice"), {
-          phone: "+959123456789",
+          planId: "p500",
+          devices: 2,
           limit: 0,
+          expiry: 999999999,
+          paidUntil: 999999999,
+          manualOverride: true,
+        })
+      );
+
+      // Admin cannot update protected fields like upload, xuiName, or uid
+      await assertFails(
+        updateDoc(doc(adminDb, "clients", "alice"), { upload: 0 })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "clients", "alice"), { xuiName: "hacked" })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "clients", "alice"), { devices: 3 })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "clients", "alice"), { limit: -1 })
+      );
+
+      // Admin can queue clientEdits/{clientId} with pending status, non-admin cannot
+      await assertSucceeds(
+        setDoc(doc(adminDb, "clientEdits", "alice"), {
+          clientId: "alice",
+          planId: "unlimited",
+          devices: 2,
+          limit: 0,
+          expiry: 0,
+          manualOverride: true,
+          status: "pending",
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        setDoc(doc(aliceDb, "clientEdits", "alice"), {
+          clientId: "alice",
+          planId: "unlimited",
+          devices: 1,
+          limit: 0,
+          expiry: 0,
+          manualOverride: false,
+          status: "pending",
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        setDoc(doc(adminDb, "clientEdits", "alice"), {
+          clientId: "bob",
+          planId: "unlimited",
+          devices: 1,
+          limit: 0,
+          expiry: 0,
+          manualOverride: false,
+          status: "pending",
+          updatedAt: serverTimestamp(),
         })
       );
 
