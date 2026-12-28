@@ -167,12 +167,17 @@ export default function PlansPage() {
           .map((d) => {
             const data = d.data();
             const id = typeof data.id === "number" ? data.id : Number(d.id);
+            const customName =
+              typeof data.displayName === "string" && data.displayName.trim()
+                ? data.displayName.trim()
+                : "";
+            const fallbackName =
+              typeof data.name === "string" && data.name.trim()
+                ? data.name.trim()
+                : `Server ${id}`;
             return {
               id,
-              name:
-                typeof data.name === "string" && data.name.trim()
-                  ? data.name.trim()
-                  : `Server ${id}`,
+              name: customName || fallbackName,
               enable: data.enable !== false,
               protocol:
                 typeof data.protocol === "string" ? data.protocol : undefined,

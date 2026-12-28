@@ -210,7 +210,7 @@ export function AppShell({
           <button
             type="button"
             onClick={onLogout}
-            className="flex w-full items-center gap-2.5 rounded-xl border border-border px-3 py-2 text-sm font-medium text-muted transition-colors hover:bg-surface-subtle hover:text-foreground"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-surface-subtle hover:text-foreground motion-reduce:transition-none"
           >
             <LogoutIcon />
             <span>Log out</span>

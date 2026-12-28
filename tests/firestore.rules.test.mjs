@@ -612,6 +612,145 @@ describe("Firestore security rules", () => {
         setDoc(doc(unauthDb, "plans", "free"), { gb: 100, prices: { 1: 0 } })
       );
     });
+
+    it("allows admin to update gb, prices, extraDevicePrice, and updatedAt on plans, while denying create/delete, non-admin, invalid gb, negative prices, or unknown fields", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+
+      // Admin can update gb, prices, extraDevicePrice, and updatedAt
+      await assertSucceeds(
+        updateDoc(doc(adminDb, "plans", "p150"), {
+          gb: 200,
+          prices: { 1: 300, 2: 550, 3: 750 },
+          extraDevicePrice: 100,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      const updated = await assertSucceeds(getDoc(doc(adminDb, "plans", "p150")));
+      assert.equal(updated.data().gb, 200);
+      assert.deepEqual(updated.data().prices, { 1: 300, 2: 550, 3: 750 });
+      assert.equal(updated.data().extraDevicePrice, 100);
+      assert.ok(updated.data().updatedAt instanceof Timestamp);
+
+      // Admin can also set gb to 0 (Unlimited)
+      await assertSucceeds(
+        updateDoc(doc(adminDb, "plans", "p150"), {
+          gb: 0,
+          prices: { 1: 300, 2: 550, 3: 750 },
+          extraDevicePrice: 100,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      const unlimited = await assertSucceeds(getDoc(doc(adminDb, "plans", "p150")));
+      assert.equal(unlimited.data().gb, 0);
+
+      // Admin cannot create or delete plans
+      await assertFails(
+        setDoc(doc(adminDb, "plans", "p300"), {
+          gb: 300,
+          prices: { 1: 400, 2: 700, 3: 950 },
+          extraDevicePrice: 100,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(deleteDoc(doc(adminDb, "plans", "p150")));
+
+      // Non-admin cannot update plans even with valid payload
+      await assertFails(
+        updateDoc(doc(aliceDb, "plans", "p150"), {
+          gb: 200,
+          prices: { 1: 1, 2: 2, 3: 3 },
+          extraDevicePrice: 0,
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // Invalid gb (negative or non-int) denied
+      await assertFails(
+        updateDoc(doc(adminDb, "plans", "p150"), {
+          gb: -1,
+          prices: { 1: 300, 2: 550, 3: 750 },
+          extraDevicePrice: 100,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "plans", "p150"), {
+          gb: "200",
+          prices: { 1: 300, 2: 550, 3: 750 },
+          extraDevicePrice: 100,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "plans", "p150"), {
+          gb: 150.5,
+          prices: { 1: 300, 2: 550, 3: 750 },
+          extraDevicePrice: 100,
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // Negative price or negative extraDevicePrice denied
+      await assertFails(
+        updateDoc(doc(adminDb, "plans", "p150"), {
+          prices: { 1: -1, 2: 550, 3: 750 },
+          extraDevicePrice: 100,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "plans", "p150"), {
+          prices: { 1: 300, 2: 550, 3: 750 },
+          extraDevicePrice: -10,
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // Missing month key or extra month key in prices denied
+      await assertFails(
+        updateDoc(doc(adminDb, "plans", "p150"), {
+          prices: { 1: 300, 2: 550 },
+          extraDevicePrice: 100,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "plans", "p150"), {
+          prices: { 1: 300, 2: 550, 3: 750, 6: 1200 },
+          extraDevicePrice: 100,
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // Changing other or unknown fields denied
+      await assertFails(
+        updateDoc(doc(adminDb, "plans", "p150"), {
+          gb: 200,
+          prices: { 1: 300, 2: 550, 3: 750 },
+          extraDevicePrice: 100,
+          unknownField: "not-allowed",
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // Missing or forged updatedAt denied
+      await assertFails(
+        updateDoc(doc(adminDb, "plans", "p150"), {
+          prices: { 1: 300, 2: 550, 3: 750 },
+          extraDevicePrice: 100,
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "plans", "p150"), {
+          prices: { 1: 300, 2: 550, 3: 750 },
+          extraDevicePrice: 100,
+          updatedAt: Timestamp.fromMillis(1000),
+        })
+      );
+    });
   });
 
   describe("inbounds/{inboundId}", () => {
@@ -657,11 +796,19 @@ describe("Firestore security rules", () => {
       );
     });
 
-    it("denies client create, update, and delete on inbounds", async () => {
+    it("denies non-admin client create, update, and delete, and denies admin create and delete on inbounds", async () => {
       const aliceDb = testEnv.authenticatedContext("alice").firestore();
       const adminDb = testEnv
         .authenticatedContext("admin-uid", { email_verified: true, admin: true })
         .firestore();
+
+      await assertFails(
+        updateDoc(doc(aliceDb, "inbounds", "1"), {
+          displayName: "Hacked",
+          enable: false,
+          updatedAt: serverTimestamp(),
+        })
+      );
 
       for (const db of [aliceDb, adminDb]) {
         await assertFails(
@@ -672,11 +819,81 @@ describe("Firestore security rules", () => {
             updatedAt: serverTimestamp(),
           })
         );
-        await assertFails(
-          updateDoc(doc(db, "inbounds", "1"), { enable: false })
-        );
         await assertFails(deleteDoc(doc(db, "inbounds", "1")));
       }
+    });
+
+    it("allows admin to update displayName, enable, and updatedAt on inbounds, while denying changing id/port or invalid fields", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+
+      await assertSucceeds(
+        updateDoc(doc(adminDb, "inbounds", "1"), {
+          displayName: "SG Premium",
+          enable: false,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      const updated = await assertSucceeds(getDoc(doc(adminDb, "inbounds", "1")));
+      assert.equal(updated.data().displayName, "SG Premium");
+      assert.equal(updated.data().enable, false);
+      assert.ok(updated.data().updatedAt instanceof Timestamp);
+
+      // Admin can also update only displayName + updatedAt
+      await assertSucceeds(
+        updateDoc(doc(adminDb, "inbounds", "1"), {
+          displayName: "SG Node 1",
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // Changing id or port is denied
+      await assertFails(
+        updateDoc(doc(adminDb, "inbounds", "1"), {
+          id: 99,
+          displayName: "SG Node 1",
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "inbounds", "1"), {
+          port: 443,
+          displayName: "SG Node 1",
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // Invalid displayName (> 120 chars or non-string), non-bool enable, or missing/forged updatedAt denied
+      await assertFails(
+        updateDoc(doc(adminDb, "inbounds", "1"), {
+          displayName: "a".repeat(121),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "inbounds", "1"), {
+          displayName: 123,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "inbounds", "1"), {
+          enable: "false",
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "inbounds", "1"), {
+          enable: true,
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "inbounds", "1"), {
+          enable: true,
+          updatedAt: Timestamp.fromMillis(1000),
+        })
+      );
     });
   });
 

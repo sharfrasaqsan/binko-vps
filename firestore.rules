@@ -33,16 +33,28 @@ rules_version = '2';
 //
 // Collection: plans
 // Document ID: {planId}
-// Access: Read-only by any authenticated user; all writes denied (managed by owner/admin)
+// Fields:
+//   - gb: int (required on admin update; >= 0, where 0 = Unlimited, >0 = GB per 30 days)
+//   - prices: map (required on admin update; keys '1', '2', '3' each number >= 0)
+//   - extraDevicePrice: number (required on admin update; >= 0)
+//   - updatedAt: timestamp (required on admin update; == request.time)
+// Access:
+//   - read: any authenticated user
+//   - update: admin only on ['gb', 'prices', 'extraDevicePrice', 'updatedAt']
+//   - create, delete: denied (managed by backend/Admin SDK)
 //
 // Collection: inbounds
 // Document ID: {inboundId} (numeric inbound ID as a string, e.g. '1', '2')
-// Fields (written by Admin SDK):
-//   - id: int
-//   - name: string
-//   - enable: bool
-//   - updatedAt: timestamp
-// Access: Read-only by any authenticated user; all writes denied (managed by backend/Admin SDK)
+// Fields:
+//   - id: int (immutable from client)
+//   - name: string (immutable from client)
+//   - displayName: string (optional, <= 120 chars, admin-editable)
+//   - enable: bool (admin-editable)
+//   - updatedAt: timestamp (required on admin update; == request.time)
+// Access:
+//   - read: any authenticated user
+//   - update: admin only on ['displayName', 'enable', 'updatedAt']
+//   - create, delete: denied (managed by backend/Admin SDK)
 //
 // Collection: orders
 // Document ID: {orderId} (multiple orders per user)
@@ -167,6 +179,26 @@ service cloud.firestore {
       return data.diff(resource.data).affectedKeys().hasOnly(['phone']) &&
              data.phone is string &&
              data.phone.size() <= 32;
+    }
+
+    function isValidInboundAdminUpdate(data) {
+      return data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'enable', 'updatedAt']) &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+             (!('enable' in data) || data.enable is bool) &&
+             data.updatedAt == request.time;
+    }
+
+    function isValidPlanAdminUpdate(data) {
+      return data.diff(resource.data).affectedKeys().hasOnly(['gb', 'prices', 'extraDevicePrice', 'updatedAt']) &&
+             data.gb is int &&
+             data.gb >= 0 &&
+             data.prices is map &&
+             data.prices.keys().hasOnly(['1', '2', '3']) &&
+             '1' in data.prices && data.prices['1'] is number && data.prices['1'] >= 0 &&
+             '2' in data.prices && data.prices['2'] is number && data.prices['2'] >= 0 &&
+             '3' in data.prices && data.prices['3'] is number && data.prices['3'] >= 0 &&
+             data.extraDevicePrice is number && data.extraDevicePrice >= 0 &&
+             data.updatedAt == request.time;
     }
 
     function isValidOrderTargetClient(data, uid) {
@@ -314,12 +346,14 @@ service cloud.firestore {
 
     match /plans/{planId} {
       allow read: if isAuthenticated();
-      allow write: if false;
+      allow create, delete: if false;
+      allow update: if isAdmin() && isValidPlanAdminUpdate(request.resource.data);
     }
 
     match /inbounds/{inboundId} {
       allow read: if isAuthenticated();
-      allow write: if false;
+      allow create, delete: if false;
+      allow update: if isAdmin() && isValidInboundAdminUpdate(request.resource.data);
     }
 
     match /orders/{orderId} {

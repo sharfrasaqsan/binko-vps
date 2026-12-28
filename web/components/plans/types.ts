@@ -3,6 +3,8 @@ import type { Timestamp } from "firebase/firestore";
 export interface InboundDoc {
   id: number;
   name: string;
+  displayName?: string;
+  xuiRemark?: string;
   enable: boolean;
   protocol?: string;
   port?: number;

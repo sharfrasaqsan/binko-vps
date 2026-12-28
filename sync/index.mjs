@@ -138,6 +138,8 @@ async function fetchInboundsList(baseUrl, basePath, token) {
 
 async function syncInboundsCollection(inboundsList, db) {
   const seenIds = new Set();
+  const existingSnap = await db.collection("inbounds").get();
+  const existingIds = new Set(existingSnap.docs.map((d) => d.id));
 
   for (const inbound of inboundsList) {
     const id = Number(inbound?.id);
@@ -147,31 +149,29 @@ async function syncInboundsCollection(inboundsList, db) {
 
     const remark = typeof inbound.remark === "string" ? inbound.remark.trim() : "";
     const name = remark || `Server ${id}`;
-    const enable = inbound.enable !== false;
+    const panelEnabled = inbound.enable !== false;
     const protocol = typeof inbound.protocol === "string" ? inbound.protocol : "";
     const port = typeof inbound.port === "number" && Number.isFinite(inbound.port) ? inbound.port : 0;
 
+    // Preserve admin displayName & enable toggle for existing docs unless 3X-UI disables it
+    const payload = {
+      id,
+      name,
+      xuiRemark: remark,
+      protocol,
+      port,
+      updatedAt: FieldValue.serverTimestamp(),
+      ...(!existingIds.has(docId) ? { enable: panelEnabled } : {}),
+      ...(!panelEnabled ? { enable: false } : {}),
+    };
+
     if (DRY_RUN) {
-      console.log(
-        `[dry-run] inbounds/${docId}:`,
-        JSON.stringify({ id, name, enable, protocol, port })
-      );
+      console.log(`[dry-run] inbounds/${docId}:`, JSON.stringify(payload));
     } else {
-      await db.collection("inbounds").doc(docId).set(
-        {
-          id,
-          name,
-          enable,
-          protocol,
-          port,
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true }
-      );
+      await db.collection("inbounds").doc(docId).set(payload, { merge: true });
     }
   }
 
-  const existingSnap = await db.collection("inbounds").get();
   for (const existingDoc of existingSnap.docs) {
     if (!seenIds.has(existingDoc.id)) {
       if (DRY_RUN) {
