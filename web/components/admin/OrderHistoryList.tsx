@@ -11,7 +11,9 @@ interface OrderHistoryListProps {
   recentOrders: AdminOrderDoc[];
   history: AdminOrderDoc[];
   page?: number;
+  pageSize?: number;
   hasNext?: boolean;
+  onPageSizeChange?: (size: number) => void;
   onPrevPage?: () => void;
   onNextPage?: () => void;
 }
@@ -34,11 +36,9 @@ function statusPillClass(status: string | undefined): string {
 function formatOrderMeta(order: AdminOrderDoc): string {
   const durationText =
     typeof order.months === "number"
-      ? `${order.months} ${order.months === 1 ? "month" : "months"} (${
-          order.months * 30
-        } days)`
+      ? `${order.months} ${order.months === 1 ? "mo" : "mos"}`
       : null;
-  const connText = order.devices === 2 ? "2 connections" : "1 connection";
+  const connText = order.devices === 2 ? "2 conn" : "1 conn";
   return [durationText, connText].filter(Boolean).join(" · ");
 }
 
@@ -48,7 +48,9 @@ export function OrderHistoryList({
   recentOrders,
   history,
   page = 0,
+  pageSize = 10,
   hasNext = false,
+  onPageSizeChange,
   onPrevPage,
   onNextPage,
 }: OrderHistoryListProps) {
@@ -78,17 +80,17 @@ export function OrderHistoryList({
   }, [history, search, statusFilter]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {recentOrders.length > 0 && (
-        <section className="space-y-2.5">
+        <section className="space-y-3">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
             In progress / needs attention ({recentOrders.length})
           </h2>
-          <div className="divide-y divide-border border-y border-border">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {recentOrders.map((order) => (
               <div
                 key={order.id}
-                className="flex items-start justify-between gap-4 py-3 text-xs"
+                className="flex items-start justify-between gap-3 rounded-2xl border border-border bg-surface p-4 text-xs"
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-foreground">
@@ -100,9 +102,11 @@ export function OrderHistoryList({
                     </p>
                   )}
                   <p className="mt-1.5 font-medium text-foreground">
-                    {formatPlanName(order.planId)}
+                    {formatPlanName(order.planId)}{" "}
+                    <span className="font-normal text-muted">
+                      · {formatOrderMeta(order)}
+                    </span>
                   </p>
-                  <p className="mt-0.5 text-muted">{formatOrderMeta(order)}</p>
                   <p className="mt-0.5 text-[11px] text-muted">
                     {formatAdminDate(order.createdAt)}
                   </p>
@@ -114,7 +118,7 @@ export function OrderHistoryList({
                     </p>
                   )}
                   <span
-                    className={`mt-1 inline-block rounded-full px-2.5 py-0.5 font-medium ${statusPillClass(
+                    className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${statusPillClass(
                       order.status
                     )}`}
                   >
@@ -127,24 +131,14 @@ export function OrderHistoryList({
         </section>
       )}
 
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+      <section className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
             Order history ({filteredHistory.length}
             {page > 0 || hasNext ? ` · page ${page + 1}` : ""})
           </h2>
-        </div>
 
-        {(history.length > 0 || page > 0) && (
-          <div className="space-y-2">
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter this page by name, email, or plan..."
-              aria-label="Filter order history on this page"
-              className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground placeholder:text-muted focus:border-brand focus:outline-none"
-            />
+          {(history.length > 0 || page > 0) && (
             <div className="flex flex-wrap gap-1.5">
               {(["all", "completed", "rejected", "failed"] as const).map(
                 (status) => (
@@ -152,7 +146,7 @@ export function OrderHistoryList({
                     key={status}
                     type="button"
                     onClick={() => setStatusFilter(status)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium capitalize transition-colors motion-reduce:transition-none ${
+                    className={`rounded-full px-3 py-1 text-[11px] font-medium capitalize transition-colors motion-reduce:transition-none ${
                       statusFilter === status
                         ? "border border-foreground bg-surface-subtle text-foreground"
                         : "border border-border bg-transparent text-muted hover:text-foreground"
@@ -163,77 +157,175 @@ export function OrderHistoryList({
                 )
               )}
             </div>
-          </div>
+          )}
+        </div>
+
+        {(history.length > 0 || page > 0) && (
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filter this page by customer name, email, phone, or plan..."
+            aria-label="Filter order history on this page"
+            className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs text-foreground placeholder:text-muted focus:border-brand focus:outline-none sm:max-w-sm"
+          />
         )}
 
         {filteredHistory.length === 0 ? (
-          <p className="border-t border-border pt-4 text-sm text-muted">
+          <div className="rounded-2xl border border-border bg-surface px-4 py-6 text-center text-sm text-muted">
             {history.length === 0
               ? "No completed orders in history yet."
               : "No matching orders on this page."}
-          </p>
-        ) : (
-          <div className="divide-y divide-border border-y border-border">
-            {filteredHistory.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-start justify-between gap-4 py-3 text-xs"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-foreground">
-                    {item.customerName || item.customerEmail || item.uid || item.id}
-                  </p>
-                  {item.customerName && item.customerEmail && (
-                    <p className="truncate text-[11px] text-muted">
-                      {item.customerEmail}
-                    </p>
-                  )}
-                  <p className="mt-1.5 font-medium text-foreground">
-                    {formatPlanName(item.planId)}
-                  </p>
-                  <p className="mt-0.5 text-muted">{formatOrderMeta(item)}</p>
-                  <p className="mt-0.5 text-[11px] text-muted">
-                    {formatAdminDate(item.completedAt ?? item.createdAt)}
-                  </p>
-                </div>
-                <div className="shrink-0 text-right">
-                  {typeof item.amount === "number" && (
-                    <p className="text-sm font-semibold tabular-nums text-foreground">
-                      Rs {item.amount}
-                    </p>
-                  )}
-                  <span
-                    className={`mt-1 inline-block rounded-full px-2.5 py-0.5 font-medium ${statusPillClass(
-                      item.status ?? "completed"
-                    )}`}
-                  >
-                    {item.status ?? "completed"}
-                  </span>
-                </div>
-              </div>
-            ))}
           </div>
+        ) : (
+          <>
+            {/* Desktop table */}
+            <div className="hidden overflow-hidden rounded-2xl border border-border bg-surface md:block">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-surface-subtle/60 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <tr>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Plan</th>
+                    <th className="px-4 py-3">Duration & Conn</th>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                    <th className="px-4 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {filteredHistory.map((item) => (
+                    <tr
+                      key={item.id}
+                      className="transition-colors hover:bg-surface-subtle/40"
+                    >
+                      <td className="max-w-[220px] px-4 py-3">
+                        <p className="truncate font-semibold text-foreground">
+                          {item.customerName ||
+                            item.customerEmail ||
+                            item.uid ||
+                            item.id}
+                        </p>
+                        {item.customerName && item.customerEmail && (
+                          <p className="truncate text-[11px] text-muted">
+                            {item.customerEmail}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-foreground">
+                        {formatPlanName(item.planId)}
+                      </td>
+                      <td className="px-4 py-3 text-muted">
+                        {formatOrderMeta(item)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted">
+                        {formatAdminDate(item.completedAt ?? item.createdAt)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">
+                        {typeof item.amount === "number"
+                          ? `Rs ${item.amount}`
+                          : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <span
+                          className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${statusPillClass(
+                            item.status ?? "completed"
+                          )}`}
+                        >
+                          {item.status ?? "completed"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile list */}
+            <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface md:hidden">
+              {filteredHistory.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-start justify-between gap-3 px-4 py-3.5 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      {item.customerName ||
+                        item.customerEmail ||
+                        item.uid ||
+                        item.id}
+                    </p>
+                    {item.customerName && item.customerEmail && (
+                      <p className="truncate text-[11px] text-muted">
+                        {item.customerEmail}
+                      </p>
+                    )}
+                    <p className="mt-1.5 font-medium text-foreground">
+                      {formatPlanName(item.planId)}{" "}
+                      <span className="font-normal text-muted">
+                        · {formatOrderMeta(item)}
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {formatAdminDate(item.completedAt ?? item.createdAt)}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    {typeof item.amount === "number" && (
+                      <p className="text-sm font-semibold tabular-nums text-foreground">
+                        Rs {item.amount}
+                      </p>
+                    )}
+                    <span
+                      className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${statusPillClass(
+                        item.status ?? "completed"
+                      )}`}
+                    >
+                      {item.status ?? "completed"}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
 
-        {(page > 0 || hasNext) && (
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onPrevPage}
-              disabled={page === 0}
-              className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Previous
-            </button>
-            <span className="text-xs text-muted">Page {page + 1}</span>
-            <button
-              type="button"
-              onClick={onNextPage}
-              disabled={!hasNext}
-              className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Next
-            </button>
+        {(history.length > 0 || page > 0) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2 text-xs text-muted">
+              <span>Per page</span>
+              <select
+                aria-label="Order history page size"
+                value={pageSize}
+                onChange={(e) => onPageSizeChange?.(Number(e.target.value))}
+                className="rounded-lg border border-border bg-surface px-2 py-1 text-xs text-foreground focus:border-brand focus:outline-none"
+              >
+                {[10, 25, 50].map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onPrevPage}
+                disabled={page === 0}
+                className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="px-1 text-xs text-muted">Page {page + 1}</span>
+              <button
+                type="button"
+                onClick={onNextPage}
+                disabled={!hasNext}
+                className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </section>

@@ -21,7 +21,7 @@ import type { AdminClientDoc, AdminOrderDoc } from "@/components/admin/types";
 import { ListSkeleton } from "@/components/LoadingSkeleton";
 import { computeOrderTotal, type PlanDoc } from "@/components/plans/types";
 
-const HISTORY_PAGE_SIZE = 10;
+const DEFAULT_HISTORY_PAGE_SIZE = 10;
 
 function AdminOrdersContent({
   getIdToken,
@@ -38,6 +38,9 @@ function AdminOrdersContent({
   >({});
   const [plansMap, setPlansMap] = useState<Record<string, PlanDoc>>({});
   const [historyPage, setHistoryPage] = useState(0);
+  const [historyPageSize, setHistoryPageSize] = useState(
+    DEFAULT_HISTORY_PAGE_SIZE
+  );
   const [historyCursors, setHistoryCursors] = useState<QueryDocumentSnapshot[]>(
     []
   );
@@ -142,19 +145,19 @@ function AdminOrdersContent({
           collection(db, "orderHistory"),
           orderBy("completedAt", "desc"),
           startAfter(cursor),
-          limit(HISTORY_PAGE_SIZE + 1)
+          limit(historyPageSize + 1)
         )
       : query(
           collection(db, "orderHistory"),
           orderBy("completedAt", "desc"),
-          limit(HISTORY_PAGE_SIZE + 1)
+          limit(historyPageSize + 1)
         );
 
     const unsubHistory = onSnapshot(
       historyQuery,
       (snap) => {
-        setHasNextHistory(snap.docs.length > HISTORY_PAGE_SIZE);
-        const pageDocs = snap.docs.slice(0, HISTORY_PAGE_SIZE);
+        setHasNextHistory(snap.docs.length > historyPageSize);
+        const pageDocs = snap.docs.slice(0, historyPageSize);
         setLastHistoryDoc(pageDocs[pageDocs.length - 1] ?? null);
         setHistory(
           pageDocs.map((d) => ({
@@ -171,7 +174,7 @@ function AdminOrdersContent({
     return () => {
       unsubHistory();
     };
-  }, [historyPage, historyCursors]);
+  }, [historyPage, historyCursors, historyPageSize]);
 
   async function handleViewSlip(order: AdminOrderDoc) {
     if (!order.slipPublicId) return;
@@ -332,9 +335,9 @@ function AdminOrdersContent({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+      <div className="space-y-8">
         <section
-          className={`space-y-4 lg:col-span-7 ${
+          className={`space-y-3 ${
             mobileTab === "pending" ? "block" : "hidden lg:block"
           }`}
         >
@@ -345,11 +348,11 @@ function AdminOrdersContent({
           {loadingData ? (
             <ListSkeleton count={3} />
           ) : pendingOrders.length === 0 ? (
-            <p className="border-t border-border pt-4 text-sm text-muted">
+            <div className="rounded-2xl border border-border bg-surface px-4 py-6 text-center text-sm text-muted">
               No pending orders.
-            </p>
+            </div>
           ) : (
-            <div className="divide-y divide-border border-y border-border">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               {pendingOrders.map((order) => (
                 <PendingOrderCard
                   key={order.id}
@@ -374,15 +377,19 @@ function AdminOrdersContent({
         </section>
 
         <div
-          className={`lg:col-span-5 ${
-            mobileTab === "history" ? "block" : "hidden lg:block"
-          }`}
+          className={`${mobileTab === "history" ? "block" : "hidden lg:block"}`}
         >
           <OrderHistoryList
             recentOrders={recentOrders}
             history={enrichedHistory}
             page={historyPage}
+            pageSize={historyPageSize}
             hasNext={hasNextHistory}
+            onPageSizeChange={(size) => {
+              setHistoryPageSize(size);
+              setHistoryPage(0);
+              setHistoryCursors([]);
+            }}
             onPrevPage={() => setHistoryPage((p) => Math.max(0, p - 1))}
             onNextPage={() => {
               if (!hasNextHistory || !lastHistoryDoc) return;

@@ -26,73 +26,81 @@ export function PendingOrderCard({
   onConfirmDecision,
 }: PendingOrderCardProps) {
   const connections = order.devices === 2 ? 2 : 1;
+  const durationLabel =
+    typeof order.months === "number"
+      ? `${order.months} ${order.months === 1 ? "month" : "months"}`
+      : "—";
 
   return (
-    <article className="py-5">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate text-base font-semibold text-foreground">
-            {order.customerName || "Unknown customer"}
-          </p>
-          <p className="truncate text-xs text-muted">
+    <article className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
+      {/* Header: Customer + Amount & Type */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="truncate text-sm font-semibold text-foreground sm:text-base">
+              {order.customerName || "Unknown customer"}
+            </h3>
+            <span className="shrink-0 rounded-full bg-amber-soft px-2.5 py-0.5 text-[11px] font-medium text-amber-text">
+              {order.targetClientId ? "Renewal" : "New connection"}
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-xs text-muted">
             {order.customerEmail || order.id}
           </p>
         </div>
-        <span className="shrink-0 rounded-full bg-amber-soft px-2.5 py-0.5 text-xs font-medium text-amber-text">
-          {order.targetClientId ? "Renewal" : "New connection"}
-        </span>
+
+        <div className="shrink-0 text-right">
+          <p className="text-base font-bold tabular-nums text-foreground sm:text-lg">
+            {typeof order.amount === "number" ? `Rs ${order.amount}` : "—"}
+          </p>
+          <p className="text-[11px] text-muted">
+            {formatAdminDate(order.createdAt)}
+          </p>
+        </div>
       </div>
 
-      <dl className="mt-3.5 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-        <div>
-          <dt className="text-muted">Plan</dt>
-          <dd className="mt-0.5 font-semibold text-foreground">
+      {/* Order specs */}
+      <dl className="mt-3.5 grid grid-cols-3 gap-2 rounded-xl bg-surface-subtle/70 px-3 py-2.5 text-xs">
+        <div className="min-w-0">
+          <dt className="text-[11px] text-muted">Plan</dt>
+          <dd className="mt-0.5 truncate font-semibold text-foreground">
             {formatPlanName(order.planId)}
           </dd>
         </div>
         <div>
-          <dt className="text-muted">Duration</dt>
+          <dt className="text-[11px] text-muted">Duration</dt>
           <dd className="mt-0.5 font-semibold text-foreground">
-            {order.months ?? "—"} {order.months === 1 ? "month" : "months"}
+            {durationLabel}
           </dd>
         </div>
         <div>
-          <dt className="text-muted">Connections</dt>
+          <dt className="text-[11px] text-muted">Connections</dt>
           <dd className="mt-0.5 font-semibold text-foreground">
-            {connections}
+            {connections} {connections === 1 ? "device" : "devices"}
           </dd>
         </div>
-        <div>
-          <dt className="text-muted">Amount</dt>
-          <dd className="mt-0.5 font-semibold tabular-nums text-foreground">
-            {typeof order.amount === "number" ? `Rs ${order.amount}` : "—"}
-          </dd>
-        </div>
-        {order.paymentReference && (
-          <div className="col-span-2 sm:col-span-4">
-            <dt className="text-muted">Payment Ref</dt>
-            <dd className="mt-0.5 font-mono font-semibold text-foreground">
-              {order.paymentReference}
-            </dd>
-          </div>
-        )}
       </dl>
 
-      <p className="mt-2.5 text-xs text-muted">
-        Submitted: {formatAdminDate(order.createdAt)}
-      </p>
-
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        {order.slipPublicId && (
-          <button
-            type="button"
-            disabled={isSlipLoading}
-            onClick={onViewSlip}
-            className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-60 sm:w-auto motion-reduce:transition-none"
-          >
-            {isSlipLoading ? "Opening slip..." : "View slip"}
-          </button>
-        )}
+      {/* Footer: Payment ref + Actions */}
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {order.paymentReference && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-subtle/50 px-2.5 py-1 font-mono text-[11px] font-medium text-foreground">
+              <span className="font-sans text-muted">Ref</span>
+              {order.paymentReference}
+            </span>
+          )}
+          {order.slipPublicId && (
+            <button
+              type="button"
+              disabled={isSlipLoading}
+              onClick={onViewSlip}
+              className="rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-60 motion-reduce:transition-none"
+            >
+              {isSlipLoading ? "Opening slip..." : "View slip"}
+            </button>
+          )}
+        </div>
 
         {confirmAction ? (
           <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
@@ -100,7 +108,7 @@ export function PendingOrderCard({
               type="button"
               disabled={isBusy}
               onClick={() => onConfirmDecision(confirmAction)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-semibold text-white transition-opacity disabled:opacity-60 motion-reduce:transition-none ${
+              className={`rounded-xl px-4 py-2 text-xs font-semibold text-white transition-opacity disabled:opacity-60 motion-reduce:transition-none ${
                 confirmAction === "approved"
                   ? "bg-teal hover:opacity-90"
                   : "bg-danger hover:opacity-90"
@@ -125,17 +133,17 @@ export function PendingOrderCard({
           <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
             <button
               type="button"
-              onClick={() => onStartConfirm("approved")}
-              className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover motion-reduce:transition-none"
-            >
-              Approve
-            </button>
-            <button
-              type="button"
               onClick={() => onStartConfirm("rejected")}
               className="rounded-xl border border-danger/40 bg-danger-soft/40 px-4 py-2 text-xs font-semibold text-danger-text transition-colors hover:bg-danger-soft motion-reduce:transition-none"
             >
               Reject
+            </button>
+            <button
+              type="button"
+              onClick={() => onStartConfirm("approved")}
+              className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover motion-reduce:transition-none"
+            >
+              Approve
             </button>
           </div>
         )}
