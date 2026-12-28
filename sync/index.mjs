@@ -320,6 +320,31 @@ export function extractLiveClientEmails(inboundsList) {
   return emails;
 }
 
+export function extractLiveClientLimits(inboundsList) {
+  if (!Array.isArray(inboundsList)) return null;
+  const limits = new Map();
+  for (const inbound of inboundsList) {
+    if (typeof inbound?.settings === "string" && inbound.settings.trim()) {
+      try {
+        const parsed = JSON.parse(inbound.settings);
+        if (Array.isArray(parsed?.clients)) {
+          for (const c of parsed.clients) {
+            const email =
+              typeof c?.email === "string" ? c.email.trim() : "";
+            const limitIp = Number(c?.limitIp);
+            if (email && (limitIp === 1 || limitIp === 2 || limitIp === 3)) {
+              limits.set(email, limitIp);
+            }
+          }
+        }
+      } catch {
+        // ignore malformed settings JSON
+      }
+    }
+  }
+  return limits;
+}
+
 async function main() {
   const baseUrl = requireEnv("XUI_BASE_URL");
   const basePath = process.env.XUI_BASE_PATH ?? "";
@@ -348,10 +373,12 @@ async function main() {
 
   let inboundsList = null;
   let liveClientEmails = null;
+  let liveClientLimits = null;
   if (!filterXuiName) {
     try {
       inboundsList = await fetchInboundsList(baseUrl, basePath, token);
       liveClientEmails = extractLiveClientEmails(inboundsList);
+      liveClientLimits = extractLiveClientLimits(inboundsList);
     } catch (err) {
       failed += 1;
       const message = err instanceof Error ? err.message : String(err);
@@ -393,9 +420,14 @@ async function main() {
         traffic.expiry > 0 &&
         existingPaidUntil !== traffic.expiry;
 
+      const liveDevices = liveClientLimits?.get(trimmedName);
+      const shouldSyncDevices =
+        typeof liveDevices === "number" && doc.get("devices") !== liveDevices;
+
       const payload = {
         ...traffic,
         ...(shouldSyncPaidUntil ? { paidUntil: traffic.expiry } : {}),
+        ...(shouldSyncDevices ? { devices: liveDevices } : {}),
         ...(ipInfo ?? {}),
         serverMissing: false,
       };
