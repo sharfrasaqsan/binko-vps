@@ -102,6 +102,8 @@ export default function DashboardPage() {
     const db = getFirebaseDb();
     let legacyDoc: ClientRecord | null = null;
     let queryDocs: ClientRecord[] = [];
+    let queryReady = false;
+    let legacyReady = false;
 
     function mergeAndSet() {
       const map = new Map<string, ClientRecord>();
@@ -115,7 +117,9 @@ export default function DashboardPage() {
         prev && list.some((s) => s.id === prev) ? prev : list[0]?.id ?? null
       );
       setDocError(null);
-      setDocLoading(false);
+      if (queryReady && legacyReady) {
+        setDocLoading(false);
+      }
     }
 
     const unsubQuery = onSnapshot(
@@ -125,11 +129,13 @@ export default function DashboardPage() {
           id: d.id,
           ...(d.data() as Omit<ClientRecord, "id">),
         }));
+        queryReady = true;
         mergeAndSet();
       },
       () => {
+        queryReady = true;
         setDocError("Could not load your usage data. Please try again.");
-        setDocLoading(false);
+        if (legacyReady) setDocLoading(false);
       }
     );
 
@@ -139,10 +145,12 @@ export default function DashboardPage() {
         legacyDoc = snap.exists()
           ? { id: snap.id, ...(snap.data() as Omit<ClientRecord, "id">) }
           : null;
+        legacyReady = true;
         mergeAndSet();
       },
       () => {
-        // Ignore legacy doc error if query succeeds
+        legacyReady = true;
+        if (queryReady) setDocLoading(false);
       }
     );
 

@@ -67,6 +67,14 @@ function AdminOrdersContent({
 
   useEffect(() => {
     const db = getFirebaseDb();
+    const ready = new Set<string>();
+    const markReady = (key: string) => {
+      ready.add(key);
+      if (ready.size >= 5) {
+        setLoadingData(false);
+      }
+    };
+
     const unsubOrders = onSnapshot(
       collection(db, "orders"),
       (snap) => {
@@ -81,11 +89,11 @@ function AdminOrdersContent({
               (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
           );
         setOrders(list);
-        setLoadingData(false);
+        markReady("orders");
       },
       () => {
         setError("Failed to load orders.");
-        setLoadingData(false);
+        markReady("orders");
       }
     );
 
@@ -97,7 +105,9 @@ function AdminOrdersContent({
           map[d.id] = d.data() as { name?: string; phone?: string };
         }
         setUsersMap(map);
-      }
+        markReady("users");
+      },
+      () => markReady("users")
     );
 
     const unsubClients = onSnapshot(
@@ -113,49 +123,61 @@ function AdminOrdersContent({
         }
         setClientsByUid(byUid);
         setClientsById(byId);
-      }
+        markReady("clients");
+      },
+      () => markReady("clients")
     );
 
-    const unsubPlans = onSnapshot(collection(db, "plans"), (snap) => {
-      const map: Record<string, PlanDoc> = {};
-      for (const d of snap.docs) {
-        const data = d.data();
-        map[d.id] = {
-          id: d.id,
-          gb: typeof data.gb === "number" ? data.gb : 0,
-          prices:
-            data.prices && typeof data.prices === "object"
-              ? (data.prices as Record<string, number>)
-              : {},
-          extraDevicePrice:
-            typeof data.extraDevicePrice === "number"
-              ? data.extraDevicePrice
-              : 0,
-        };
-      }
-      setPlansMap(map);
-    });
-
-    const unsubInbounds = onSnapshot(collection(db, "inbounds"), (snap) => {
-      const map: Record<number, string> = {};
-      for (const d of snap.docs) {
-        const data = d.data() as {
-          id?: number;
-          displayName?: string;
-          xuiRemark?: string;
-          name?: string;
-        };
-        const numId = typeof data.id === "number" ? data.id : Number(d.id);
-        const label =
-          data.displayName?.trim() ||
-          data.name?.trim() ||
-          data.xuiRemark?.trim();
-        if (Number.isFinite(numId) && label) {
-          map[numId] = label;
+    const unsubPlans = onSnapshot(
+      collection(db, "plans"),
+      (snap) => {
+        const map: Record<string, PlanDoc> = {};
+        for (const d of snap.docs) {
+          const data = d.data();
+          map[d.id] = {
+            id: d.id,
+            gb: typeof data.gb === "number" ? data.gb : 0,
+            prices:
+              data.prices && typeof data.prices === "object"
+                ? (data.prices as Record<string, number>)
+                : {},
+            extraDevicePrice:
+              typeof data.extraDevicePrice === "number"
+                ? data.extraDevicePrice
+                : 0,
+          };
         }
-      }
-      setInboundsMap(map);
-    });
+        setPlansMap(map);
+        markReady("plans");
+      },
+      () => markReady("plans")
+    );
+
+    const unsubInbounds = onSnapshot(
+      collection(db, "inbounds"),
+      (snap) => {
+        const map: Record<number, string> = {};
+        for (const d of snap.docs) {
+          const data = d.data() as {
+            id?: number;
+            displayName?: string;
+            xuiRemark?: string;
+            name?: string;
+          };
+          const numId = typeof data.id === "number" ? data.id : Number(d.id);
+          const label =
+            data.displayName?.trim() ||
+            data.name?.trim() ||
+            data.xuiRemark?.trim();
+          if (Number.isFinite(numId) && label) {
+            map[numId] = label;
+          }
+        }
+        setInboundsMap(map);
+        markReady("inbounds");
+      },
+      () => markReady("inbounds")
+    );
 
     return () => {
       unsubOrders();
@@ -441,28 +463,32 @@ function AdminOrdersContent({
         <div
           className={`${mobileTab === "history" ? "block" : "hidden lg:block"}`}
         >
-          <OrderHistoryList
-            recentOrders={recentOrders}
-            history={enrichedHistory}
-            page={historyPage}
-            pageSize={historyPageSize}
-            hasNext={hasNextHistory}
-            onPageSizeChange={(size) => {
-              setHistoryPageSize(size);
-              setHistoryPage(0);
-              setHistoryCursors([]);
-            }}
-            onPrevPage={() => setHistoryPage((p) => Math.max(0, p - 1))}
-            onNextPage={() => {
-              if (!hasNextHistory || !lastHistoryDoc) return;
-              setHistoryCursors((prev) => {
-                const next = prev.slice(0, historyPage);
-                next[historyPage] = lastHistoryDoc;
-                return next;
-              });
-              setHistoryPage((p) => p + 1);
-            }}
-          />
+          {loadingData ? (
+            <ListSkeleton count={3} />
+          ) : (
+            <OrderHistoryList
+              recentOrders={recentOrders}
+              history={enrichedHistory}
+              page={historyPage}
+              pageSize={historyPageSize}
+              hasNext={hasNextHistory}
+              onPageSizeChange={(size) => {
+                setHistoryPageSize(size);
+                setHistoryPage(0);
+                setHistoryCursors([]);
+              }}
+              onPrevPage={() => setHistoryPage((p) => Math.max(0, p - 1))}
+              onNextPage={() => {
+                if (!hasNextHistory || !lastHistoryDoc) return;
+                setHistoryCursors((prev) => {
+                  const next = prev.slice(0, historyPage);
+                  next[historyPage] = lastHistoryDoc;
+                  return next;
+                });
+                setHistoryPage((p) => p + 1);
+              }}
+            />
+          )}
         </div>
       </div>
     </div>

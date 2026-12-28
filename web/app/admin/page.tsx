@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
 import { AdminGuard } from "@/components/admin/AdminGuard";
+import { CardSkeleton, ListSkeleton } from "@/components/LoadingSkeleton";
 import {
   formatAdminDate,
   formatAdminMsDate,
@@ -95,9 +96,17 @@ function AdminDashboardContent() {
       new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
     );
 
-    const onListenerError = () => {
+    const ready = new Set<string>();
+    const markReady = (key: string) => {
+      ready.add(key);
+      if (ready.size >= 8) {
+        setLoading(false);
+      }
+    };
+
+    const onListenerError = (key: string) => () => {
       setError("Some dashboard data could not be loaded. Please refresh.");
-      setLoading(false);
+      markReady(key);
     };
 
     const unsubOrders = onSnapshot(
@@ -111,9 +120,9 @@ function AdminDashboardContent() {
                 (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
             )
         );
-        setLoading(false);
+        markReady("orders");
       },
-      onListenerError
+      onListenerError("orders")
     );
 
     const unsubClients = onSnapshot(
@@ -126,8 +135,9 @@ function AdminDashboardContent() {
             ...(d.data() as Omit<AdminClientDoc, "id">),
           }))
         );
+        markReady("clients");
       },
-      onListenerError
+      onListenerError("clients")
     );
 
     const unsubTickets = onSnapshot(
@@ -143,8 +153,9 @@ function AdminDashboardContent() {
             ...(d.data() as Omit<TicketDoc, "id">),
           }))
         );
+        markReady("tickets");
       },
-      onListenerError
+      onListenerError("tickets")
     );
 
     const unsubLeads = onSnapshot(
@@ -156,8 +167,9 @@ function AdminDashboardContent() {
             ...(d.data() as Omit<LeadDoc, "id">),
           }))
         );
+        markReady("leads");
       },
-      onListenerError
+      onListenerError("leads")
     );
 
     const unsubMonthHistory = onSnapshot(
@@ -174,8 +186,9 @@ function AdminDashboardContent() {
             ...(d.data() as Omit<AdminOrderDoc, "id">),
           }))
         );
+        markReady("monthHistory");
       },
-      onListenerError
+      onListenerError("monthHistory")
     );
 
     const unsubBandwidth = onSnapshot(
@@ -184,8 +197,9 @@ function AdminDashboardContent() {
         setBandwidth(
           snap.exists() ? (snap.data() as ServerBandwidthDoc) : null
         );
+        markReady("bandwidth");
       },
-      onListenerError
+      onListenerError("bandwidth")
     );
 
     const unsubHealth = onSnapshot(
@@ -199,9 +213,10 @@ function AdminDashboardContent() {
               })
             : null
         );
+        markReady("health");
       },
       () => {
-        // non-blocking
+        markReady("health");
       }
     );
 
@@ -213,8 +228,9 @@ function AdminDashboardContent() {
           map[d.id] = d.data() as { name?: string; phone?: string };
         }
         setUserProfiles(map);
+        markReady("users");
       },
-      onListenerError
+      onListenerError("users")
     );
 
     return () => {
@@ -288,6 +304,13 @@ function AdminDashboardContent() {
         </div>
       )}
       {/* KPI Strip */}
+      {loading ? (
+        <div className="space-y-6">
+          <CardSkeleton lines={3} />
+          <ListSkeleton count={4} columns={2} />
+        </div>
+      ) : (
+        <>
       {health && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-xs">
           <div className="flex items-center gap-2">
@@ -650,6 +673,8 @@ function AdminDashboardContent() {
           </ul>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

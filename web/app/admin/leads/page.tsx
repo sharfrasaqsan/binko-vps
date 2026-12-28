@@ -124,8 +124,17 @@ function AdminLeadsContent() {
   useEffect(() => {
     const db = getFirebaseDb();
 
-    const onSecondaryError = () => {
+    const ready = new Set<string>();
+    const markReady = (key: string) => {
+      ready.add(key);
+      if (ready.size >= 5) {
+        setLoading(false);
+      }
+    };
+
+    const onSecondaryError = (key: string) => () => {
       setError("Some pipeline data could not be loaded.");
+      markReady(key);
     };
 
     const unsubLeads = onSnapshot(
@@ -139,11 +148,11 @@ function AdminLeadsContent() {
             ...(d.data() as Omit<LeadDoc, "id">),
           }))
         );
-        setLoading(false);
+        markReady("leads");
       },
       () => {
         setError("Could not load leads.");
-        setLoading(false);
+        markReady("leads");
       }
     );
 
@@ -157,8 +166,9 @@ function AdminLeadsContent() {
             ...(d.data() as Omit<UserProfileDoc, "id">),
           }))
         );
+        markReady("users");
       },
-      onSecondaryError
+      onSecondaryError("users")
     );
 
     const unsubClients = onSnapshot(
@@ -171,8 +181,9 @@ function AdminLeadsContent() {
             ...(d.data() as Omit<AdminClientDoc, "id">),
           }))
         );
+        markReady("clients");
       },
-      onSecondaryError
+      onSecondaryError("clients")
     );
 
     const unsubOrders = onSnapshot(
@@ -185,8 +196,9 @@ function AdminLeadsContent() {
             ...(d.data() as Omit<AdminOrderDoc, "id">),
           }))
         );
+        markReady("orders");
       },
-      onSecondaryError
+      onSecondaryError("orders")
     );
 
     const unsubHistory = onSnapshot(
@@ -202,8 +214,9 @@ function AdminLeadsContent() {
             ...(d.data() as Omit<AdminOrderDoc, "id">),
           }))
         );
+        markReady("history");
       },
-      onSecondaryError
+      onSecondaryError("history")
     );
 
     return () => {
