@@ -352,21 +352,35 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link
-            href="/admin/clients"
-            className="text-xs font-medium text-brand-text hover:underline"
-          >
-            ← Back to clients
-          </Link>
+          <div className="flex items-center gap-3 text-xs font-medium">
+            <Link
+              href="/admin/clients"
+              className="text-brand-text hover:underline"
+            >
+              ← Back to accounts
+            </Link>
+            <span className="text-border">·</span>
+            <Link
+              href={`/admin/accounts/${encodeURIComponent(
+                client.uid || client.id
+              )}`}
+              className="text-muted hover:text-foreground hover:underline"
+            >
+              Account profile →
+            </Link>
+          </div>
           <h2 className="mt-1 text-xl font-bold text-foreground">
             {userProfile?.name || client.name || client.xuiName || client.id}
           </h2>
           <p className="text-xs text-muted">
-            UID: {client.id}
-            {client.xuiName ? ` · 3X-UI: ${client.xuiName}` : ""}
-            {(userProfile?.phone || client.phone)
-              ? ` · Phone: ${userProfile?.phone || client.phone}`
-              : ""}
+            {[
+              client.xuiName ? `3X-UI: ${client.xuiName}` : null,
+              userProfile?.phone || client.phone
+                ? `Phone: ${userProfile?.phone || client.phone}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "VPN connection"}
           </p>
         </div>
 
@@ -382,7 +396,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       </div>
 
       {/* Usage & Plan Details */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <section className="flex flex-col items-center justify-center rounded-2xl border border-border bg-surface p-6 shadow-sm lg:col-span-5">
           <DataGauge
             percentLeft={percentLeft}
@@ -408,17 +422,23 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
           </div>
         </section>
 
-        <section className="lg:col-span-7">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
-            Subscription &amp; connection
-          </h3>
-          <dl className="mt-4 grid grid-cols-2 gap-4 text-xs sm:grid-cols-3">
-            <div>
-              <dt className="text-muted">Plan</dt>
-              <dd className="mt-1 font-semibold text-foreground">
-                {formatPlanName(client.planId)}
-              </dd>
-            </div>
+        <section className="space-y-6 rounded-2xl border border-border bg-surface p-5 shadow-sm lg:col-span-7">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+              Subscription &amp; connection
+            </h3>
+            <dl className="mt-4 grid grid-cols-2 gap-4 text-xs sm:grid-cols-3">
+              <div>
+                <dt className="text-muted">Plan</dt>
+                <dd className="mt-1 font-semibold text-foreground">
+                  {client.limit === 0
+                    ? "Unlimited"
+                    : formatPlanName(
+                        client.planId,
+                        plans.find((p) => p.id === client.planId)?.gb
+                      )}
+                </dd>
+              </div>
             <div>
               <dt className="text-muted">Connections</dt>
               <dd className="mt-1 font-semibold text-foreground">
@@ -552,7 +572,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
               <p className="text-xs text-danger-text">{editSyncStatus.error}</p>
             )}
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="block text-[11px] font-medium text-muted">
                   Plan
@@ -610,7 +630,9 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                   }}
                   className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground focus:border-foreground focus:outline-none"
                 >
-                  <option value={1}>1 connection</option>
+                  {(client.devices === 1 || editDevices === 1) && (
+                    <option value={1}>1 connection</option>
+                  )}
                   <option value={2}>2 connections (Default)</option>
                   <option value={3}>3 connections (+1)</option>
                 </select>
@@ -663,14 +685,13 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
             </div>
           </form>
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft/20 p-3.5 text-xs">
-            <div>
+          <div className="mt-5 flex flex-col gap-3 rounded-xl border border-danger/30 bg-danger-soft/20 p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 flex-1">
               <p className="font-semibold text-foreground">
                 Revoke &amp; delete connection
               </p>
               <p className="mt-0.5 text-muted">
-                Deletes this client from 3X-UI and removes it from Firestore
-                (for mistakenly approved orders).
+                Deletes this client from 3X-UI and removes it from Firestore.
               </p>
               {revokeStatus && (
                 <p className="mt-1 font-medium text-amber-text">
@@ -679,7 +700,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
               )}
             </div>
             {confirmRevoke ? (
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
                 <button
                   type="button"
                   disabled={revoking}
@@ -701,7 +722,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
               <button
                 type="button"
                 onClick={() => setConfirmRevoke(true)}
-                className="rounded-xl border border-danger/40 bg-surface px-3.5 py-1.5 font-semibold text-danger-text hover:bg-danger-soft/40"
+                className="shrink-0 self-start rounded-xl border border-danger/40 bg-surface px-3.5 py-1.5 font-semibold text-danger-text hover:bg-danger-soft/40 sm:self-center"
               >
                 Delete from server
               </button>
@@ -722,14 +743,19 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                 </Link>
               </div>
               <p className="mt-1 text-muted">
-                {formatPlanName(currentOrder.planId)} ·{" "}
-                {currentOrder.months ?? "—"} months ·{" "}
+                {formatPlanName(
+                  currentOrder.planId,
+                  plans.find((p) => p.id === currentOrder.planId)?.gb
+                )}{" "}
+                · {currentOrder.months ?? "—"}{" "}
+                {currentOrder.months === 1 ? "month" : "months"} ·{" "}
                 {typeof currentOrder.amount === "number"
                   ? `Rs ${currentOrder.amount}`
                   : "—"}
               </p>
             </div>
           )}
+          </div>
         </section>
       </div>
 

@@ -416,9 +416,16 @@ describe("Firestore security rules", () => {
           updatedAt: serverTimestamp(),
         })
       );
-      await assertFails(
+      await assertSucceeds(
         updateDoc(doc(adminDb, "users", "alice"), {
           phone: "+94 77 999 9999",
+          blocked: true,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, "users", "alice"), {
+          role: "admin",
           updatedAt: serverTimestamp(),
         })
       );

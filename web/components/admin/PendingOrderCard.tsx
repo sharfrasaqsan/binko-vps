@@ -46,10 +46,13 @@ export function PendingOrderCard({
       ? `${order.months} ${order.months === 1 ? "month" : "months"}`
       : "—";
   const clientHref = order.targetClientId
-    ? `/admin/clients/${order.targetClientId}`
+    ? `/admin/clients/${encodeURIComponent(order.targetClientId)}`
     : order.uid
-    ? `/admin/clients/${order.uid}`
+    ? `/admin/accounts/${encodeURIComponent(order.uid)}`
     : null;
+  const clientLinkLabel = order.targetClientId
+    ? "Connection →"
+    : "Account →";
 
   return (
     <article className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
@@ -110,8 +113,8 @@ export function PendingOrderCard({
           <dd className="mt-0.5 truncate font-semibold text-foreground">
             {order.inboundName ||
               (typeof order.inboundId === "number"
-                ? `Inbound #${order.inboundId}`
-                : "Default")}
+                ? `Server #${order.inboundId}`
+                : "Default server")}
           </dd>
         </div>
       </dl>
@@ -172,7 +175,7 @@ export function PendingOrderCard({
               href={clientHref}
               className="rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground"
             >
-              Client →
+              {clientLinkLabel}
             </Link>
           )}
         </div>

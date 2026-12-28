@@ -184,6 +184,25 @@ service cloud.firestore {
              data.updatedAt == request.time;
     }
 
+    function isValidUserProfileOwnerUpdate(data) {
+      return data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'updatedAt']) &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 120 &&
+             data.phone is string &&
+             data.phone.size() <= 32 &&
+             (data.phone == '' || data.phone.matches('^\\+?[0-9][0-9\\s-]{5,30}$')) &&
+             data.updatedAt == request.time;
+    }
+
+    function isValidAdminUserUpdate(data) {
+      return data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'blocked', 'updatedAt']) &&
+             (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 120)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+             (!('blocked' in data) || (data.blocked is bool)) &&
+             (!('updatedAt' in data.diff(resource.data).affectedKeys()) || data.updatedAt == request.time);
+    }
+
     function isValidPushToken(data, uid) {
       return hasExactFields(data, ['uid', 'token', 'updatedAt']) &&
              data.uid is string &&
@@ -295,6 +314,8 @@ service cloud.firestore {
     function isValidOrder(data, uid) {
       return data.keys().hasAll(['uid', 'planId', 'months', 'devices', 'paymentReference', 'slipPublicId', 'status', 'createdAt']) &&
              data.keys().hasOnly(['uid', 'planId', 'months', 'devices', 'paymentReference', 'slipPublicId', 'status', 'createdAt', 'targetClientId', 'inboundId']) &&
+             (!exists(/databases/$(database)/documents/users/$(uid)) ||
+              get(/databases/$(database)/documents/users/$(uid)).data.get('blocked', false) != true) &&
              isValidOrderTargetClient(data, uid) &&
              isValidOrderInboundId(data) &&
              data.uid is string &&
@@ -423,7 +444,9 @@ service cloud.firestore {
     match /users/{uid} {
       allow get: if isOwner(uid) || isAdmin();
       allow list: if isAdmin();
-      allow create, update: if isOwner(uid) && isValidUserProfile(request.resource.data);
+      allow create: if isOwner(uid) && isValidUserProfile(request.resource.data);
+      allow update: if (isOwner(uid) && isValidUserProfileOwnerUpdate(request.resource.data)) ||
+                       (isAdmin() && isValidAdminUserUpdate(request.resource.data));
       allow delete: if false;
     }
 

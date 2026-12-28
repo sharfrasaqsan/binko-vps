@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   collection,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -128,9 +129,8 @@ function AdminOrdersContent({
       () => markReady("clients")
     );
 
-    const unsubPlans = onSnapshot(
-      collection(db, "plans"),
-      (snap) => {
+    getDocs(collection(db, "plans"))
+      .then((snap) => {
         const map: Record<string, PlanDoc> = {};
         for (const d of snap.docs) {
           const data = d.data();
@@ -149,13 +149,11 @@ function AdminOrdersContent({
         }
         setPlansMap(map);
         markReady("plans");
-      },
-      () => markReady("plans")
-    );
+      })
+      .catch(() => markReady("plans"));
 
-    const unsubInbounds = onSnapshot(
-      collection(db, "inbounds"),
-      (snap) => {
+    getDocs(collection(db, "inbounds"))
+      .then((snap) => {
         const map: Record<number, string> = {};
         for (const d of snap.docs) {
           const data = d.data() as {
@@ -175,16 +173,13 @@ function AdminOrdersContent({
         }
         setInboundsMap(map);
         markReady("inbounds");
-      },
-      () => markReady("inbounds")
-    );
+      })
+      .catch(() => markReady("inbounds"));
 
     return () => {
       unsubOrders();
       unsubUsers();
       unsubClients();
-      unsubPlans();
-      unsubInbounds();
     };
   }, []);
 
@@ -339,18 +334,26 @@ function AdminOrdersContent({
     };
   }, [usersMap, clientsByUid, clientsById, plansMap, inboundsMap]);
 
-  const pendingOrders = orders
-    .filter((o) => o.status === "pending")
-    .map(enrichOrder);
-  const recentOrders = orders
-    .filter(
-      (o) =>
-        o.status === "approved" ||
-        o.status === "processing" ||
-        o.status === "failed"
-    )
-    .map(enrichOrder);
-  const enrichedHistory = history.map(enrichOrder);
+  const pendingOrders = useMemo(
+    () => orders.filter((o) => o.status === "pending").map(enrichOrder),
+    [orders, enrichOrder]
+  );
+  const recentOrders = useMemo(
+    () =>
+      orders
+        .filter(
+          (o) =>
+            o.status === "approved" ||
+            o.status === "processing" ||
+            o.status === "failed"
+        )
+        .map(enrichOrder),
+    [orders, enrichOrder]
+  );
+  const enrichedHistory = useMemo(
+    () => history.map(enrichOrder),
+    [history, enrichOrder]
+  );
 
   return (
     <div className="space-y-6">

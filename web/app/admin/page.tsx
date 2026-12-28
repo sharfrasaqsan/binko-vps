@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   collection,
@@ -245,40 +245,62 @@ function AdminDashboardContent() {
     };
   }, []);
 
-  const pendingOrders = orders.filter((o) => o.status === "pending");
-  const attentionOrders = orders.filter(
-    (o) => o.status === "approved" || o.status === "failed"
+  const pendingOrders = useMemo(
+    () => orders.filter((o) => o.status === "pending"),
+    [orders]
   );
-  const openTickets = tickets.filter(
-    (t) => t.status === "open" || t.status === "in_progress"
+  const attentionOrders = useMemo(
+    () =>
+      orders.filter((o) => o.status === "approved" || o.status === "failed"),
+    [orders]
   );
-  const activeLeads = leads.filter(
-    (l) => l.status !== "converted" && l.status !== "lost"
+  const openTickets = useMemo(
+    () =>
+      tickets.filter((t) => t.status === "open" || t.status === "in_progress"),
+    [tickets]
+  );
+  const activeLeads = useMemo(
+    () => leads.filter((l) => l.status !== "converted" && l.status !== "lost"),
+    [leads]
   );
 
-  const activeClientsCount =
-    nowMs === null
-      ? clients.length
-      : clients.filter((c) => !c.expiry || c.expiry > nowMs).length;
-
-  const expiringSoon =
-    nowMs === null
-      ? []
-      : clients
-          .filter(
-            (c) =>
-              typeof c.expiry === "number" &&
-              c.expiry > nowMs &&
-              c.expiry <= nowMs + FIVE_DAYS_MS
-          )
-          .sort((a, b) => (a.expiry ?? 0) - (b.expiry ?? 0));
-
-  const completedMonthOrders = monthHistory.filter(
-    (item) => (item.status ?? "completed") === "completed"
+  const activeClientsCount = useMemo(
+    () =>
+      nowMs === null
+        ? clients.length
+        : clients.filter((c) => !c.expiry || c.expiry > nowMs).length,
+    [clients, nowMs]
   );
-  const monthlyRevenue = completedMonthOrders.reduce(
-    (sum, item) => sum + (typeof item.amount === "number" ? item.amount : 0),
-    0
+
+  const expiringSoon = useMemo(
+    () =>
+      nowMs === null
+        ? []
+        : clients
+            .filter(
+              (c) =>
+                typeof c.expiry === "number" &&
+                c.expiry > nowMs &&
+                c.expiry <= nowMs + FIVE_DAYS_MS
+            )
+            .sort((a, b) => (a.expiry ?? 0) - (b.expiry ?? 0)),
+    [clients, nowMs]
+  );
+
+  const completedMonthOrders = useMemo(
+    () =>
+      monthHistory.filter(
+        (item) => (item.status ?? "completed") === "completed"
+      ),
+    [monthHistory]
+  );
+  const monthlyRevenue = useMemo(
+    () =>
+      completedMonthOrders.reduce(
+        (sum, item) => sum + (typeof item.amount === "number" ? item.amount : 0),
+        0
+      ),
+    [completedMonthOrders]
   );
 
   const bandwidthUsed = bandwidth?.usedBytes ?? 0;

@@ -167,7 +167,7 @@ function AdminTicketsContent({
       ) : (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
           <div className="lg:col-span-5">
-            <div className="divide-y divide-border border-b border-border">
+            <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
               {filtered
                 .slice(
                   Math.min(page, Math.max(0, Math.ceil(filtered.length / 10) - 1)) *
@@ -238,12 +238,12 @@ function AdminTicketsContent({
                       {selectedTicket.customerName} (
                       {selectedTicket.customerEmail}) ·{" "}
                       <Link
-                        href={`/admin/clients/${encodeURIComponent(
+                        href={`/admin/accounts/${encodeURIComponent(
                           selectedTicket.uid
                         )}`}
-                        className="font-medium text-foreground underline underline-offset-4 hover:opacity-80"
+                        className="font-medium text-brand-text hover:underline"
                       >
-                        View client profile
+                        View account →
                       </Link>
                     </p>
                   </div>

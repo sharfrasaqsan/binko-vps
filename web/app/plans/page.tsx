@@ -58,6 +58,7 @@ export default function PlansPage() {
   const [renewClientId, setRenewClientId] = useState<string | null>(null);
   const [clientSub, setClientSub] = useState<ClientSubscription | null>(null);
   const [userClientsCount, setUserClientsCount] = useState(0);
+  const [accountBlocked, setAccountBlocked] = useState(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
@@ -287,6 +288,13 @@ export default function PlansPage() {
   useEffect(() => {
     if (!configured || !user) return;
     const db = getFirebaseDb();
+    const unsubUser = onSnapshot(
+      doc(db, "users", user.uid),
+      (snap) => {
+        setAccountBlocked(snap.exists() && snap.data()?.blocked === true);
+      },
+      () => {}
+    );
     const unsubscribe = onSnapshot(
       query(collection(db, "clients"), where("uid", "==", user.uid)),
       (snap) => {
@@ -303,7 +311,10 @@ export default function PlansPage() {
         // ignore client count error
       }
     );
-    return () => unsubscribe();
+    return () => {
+      unsubUser();
+      unsubscribe();
+    };
   }, [configured, user]);
 
   useEffect(() => {
@@ -483,6 +494,16 @@ export default function PlansPage() {
           </div>
         )}
 
+        {accountBlocked && (
+          <div
+            role="alert"
+            className="border-l-2 border-danger bg-danger-soft/60 px-4 py-3 text-sm text-danger-text"
+          >
+            Your account is currently restricted from placing new orders. Please
+            contact support.
+          </div>
+        )}
+
         {maxConnectionsReached && (
           <div
             role="status"
@@ -579,7 +600,7 @@ export default function PlansPage() {
                   devices={effectiveDevices}
                   targetClientId={renewClientId}
                   existingOrders={orders}
-                  maxConnectionsReached={maxConnectionsReached}
+                  maxConnectionsReached={maxConnectionsReached || accountBlocked}
                   onOrderSubmitted={() =>
                     setPaymentReference(generatePaymentReference())
                   }

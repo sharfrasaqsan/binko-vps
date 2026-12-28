@@ -18,7 +18,7 @@ interface AdminShellProps {
 const ADMIN_NAV = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/orders", label: "Orders" },
-  { href: "/admin/clients", label: "Clients" },
+  { href: "/admin/clients", label: "Accounts" },
   { href: "/admin/tickets", label: "Tickets" },
   { href: "/admin/leads", label: "Leads" },
   { href: "/admin/settings", label: "Settings" },
@@ -139,6 +139,13 @@ function AdminSettingsIcon() {
 
 function isNavActive(pathname: string, href: string): boolean {
   if (href === "/admin") return pathname === "/admin";
+  if (href === "/admin/clients") {
+    return (
+      pathname === "/admin/clients" ||
+      pathname.startsWith("/admin/clients/") ||
+      pathname.startsWith("/admin/accounts/")
+    );
+  }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

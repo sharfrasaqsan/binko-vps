@@ -344,7 +344,7 @@ function AdminSettingsContent() {
         {plans.length === 0 ? (
           <p className="text-xs text-muted">No plans found in Firestore.</p>
         ) : (
-          <div className="divide-y divide-border border-b border-border">
+          <div className="space-y-4">
             {plans.map((plan) => {
               const draft = planDrafts[plan.id] ?? {
                 gb: String(plan.gb ?? 0),
@@ -360,7 +360,7 @@ function AdminSettingsContent() {
                 <form
                   key={plan.id}
                   onSubmit={(e) => handleSavePlan(e, plan)}
-                  className="space-y-3 py-5"
+                  className="space-y-3 rounded-2xl border border-border bg-surface p-5"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="text-sm font-semibold text-foreground">
@@ -469,7 +469,7 @@ function AdminSettingsContent() {
 
                     <div>
                       <label className="block text-[11px] font-medium text-muted">
-                        Extra conn / mo (Rs)
+                        +1 conn / mo (Rs)
                       </label>
                       <input
                         type="number"
