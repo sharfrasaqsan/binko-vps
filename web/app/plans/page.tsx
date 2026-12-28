@@ -12,7 +12,10 @@ import {
 } from "@/lib/firebase";
 import { AppShell } from "@/components/AppShell";
 import { IspPackagesReference } from "@/components/plans/IspPackagesReference";
-import { OrderStatusCard } from "@/components/plans/OrderStatusCard";
+import {
+  OrderStatusCard,
+  shouldShowClosedOrder,
+} from "@/components/plans/OrderStatusCard";
 import { PaymentAndUpload } from "@/components/plans/PaymentAndUpload";
 import { PlanSelector } from "@/components/plans/PlanSelector";
 import {
@@ -50,6 +53,7 @@ export default function PlansPage() {
   const [orderLoading, setOrderLoading] = useState(true);
   const [buildingToastIds, setBuildingToastIds] = useState<string[]>([]);
   const [completedToastIds, setCompletedToastIds] = useState<string[]>([]);
+  const [dismissedOrderIds, setDismissedOrderIds] = useState<string[]>([]);
   const prevOrderStatusRef = useRef<Record<string, string>>({});
   const [renewClientId, setRenewClientId] = useState<string | null>(null);
   const [clientSub, setClientSub] = useState<ClientSubscription | null>(null);
@@ -220,8 +224,16 @@ export default function PlansPage() {
           );
 
         const newlyCompleted: string[] = [];
+        const dismissed: string[] = [];
         for (const ord of list) {
           if (!ord.id || !ord.status) continue;
+          try {
+            if (window.localStorage.getItem(`binko_dismissed_order_${ord.id}`)) {
+              dismissed.push(ord.id);
+            }
+          } catch {
+            // ignore storage errors
+          }
           const prevStatus = prevOrderStatusRef.current[ord.id];
           if (
             prevStatus &&
@@ -239,6 +251,11 @@ export default function PlansPage() {
             }
           }
           prevOrderStatusRef.current[ord.id] = ord.status;
+        }
+        if (dismissed.length > 0) {
+          setDismissedOrderIds((prev) =>
+            Array.from(new Set([...prev, ...dismissed]))
+          );
         }
         if (newlyCompleted.length > 0) {
           setBuildingToastIds((prev) =>
@@ -355,16 +372,33 @@ export default function PlansPage() {
         ? { ...o, status: "processing" as const }
         : o
     )
-    .filter(
-      (o) =>
+    .filter((o) => {
+      if (
         o.status === "pending" ||
         o.status === "approved" ||
-        o.status === "processing" ||
-        o.status === "rejected" ||
-        o.status === "failed" ||
-        (o.status === "completed" &&
-          Boolean(o.id && completedToastIds.includes(o.id)))
-    );
+        o.status === "processing"
+      ) {
+        return true;
+      }
+      if (o.status === "rejected" || o.status === "failed") {
+        return shouldShowClosedOrder(o, orders, dismissedOrderIds, nowMs);
+      }
+      return (
+        o.status === "completed" &&
+        Boolean(o.id && completedToastIds.includes(o.id))
+      );
+    });
+
+  function dismissOrderNotice(orderId: string | undefined) {
+    if (!orderId) return;
+    try {
+      window.localStorage.setItem(`binko_dismissed_order_${orderId}`, "1");
+    } catch {
+      // ignore storage errors
+    }
+    setDismissedOrderIds((prev) => Array.from(new Set([...prev, orderId])));
+    setCompletedToastIds((prev) => prev.filter((id) => id !== orderId));
+  }
 
   return (
     <AppShell
@@ -412,11 +446,11 @@ export default function PlansPage() {
                 key={ord.id ?? ord.planId}
                 order={ord}
                 onDismiss={
-                  ord.status === "completed" && ord.id
-                    ? () =>
-                        setCompletedToastIds((prev) =>
-                          prev.filter((id) => id !== ord.id)
-                        )
+                  (ord.status === "completed" ||
+                    ord.status === "rejected" ||
+                    ord.status === "failed") &&
+                  ord.id
+                    ? () => dismissOrderNotice(ord.id)
                     : undefined
                 }
               />

@@ -448,12 +448,22 @@ export async function processApprovedOrders({
       let targetXuiName = existingXuiName;
       if (!targetXuiName) {
         const email = await resolveUserEmail(auth, uid, orderData);
-        targetXuiName = buildNewXuiName({
+        const candidate = buildNewXuiName({
           email,
           uid,
           orderId,
           targetClientId,
         });
+        const dupSnap = await db
+          .collection("clients")
+          .where("xuiName", "==", candidate)
+          .get();
+        const usedByOtherClient = dupSnap.docs.some(
+          (d) => d.id !== clientDocId
+        );
+        targetXuiName = usedByOtherClient
+          ? `${candidate}-${orderId.slice(0, 4)}`
+          : candidate;
       }
 
       let isEarlyUsedUp = false;

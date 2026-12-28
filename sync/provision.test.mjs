@@ -914,4 +914,59 @@ describe("provision.mjs", () => {
     assert.deepEqual(addClientCall.body.inboundIds, [2]);
     assert.equal(db._dump("clients").ordInb2.inboundId, 2);
   });
+
+  it("creates separate 3X-UI clients when the same user places two separate non-renewal orders", async () => {
+    const now = 1_700_000_000_000;
+    const db = createInMemoryFirestore({
+      plans: {
+        p500: { gb: 500, prices: { "2": 950 }, extraDevicePrice: 100 },
+        p150: { gb: 150, prices: { "1": 250 }, extraDevicePrice: 100 },
+      },
+      orders: {
+        ordFirst: {
+          uid: "RCE4user1234",
+          planId: "p500",
+          months: 2,
+          devices: 2,
+          inboundId: 1,
+          status: "approved",
+        },
+        ordSecond: {
+          uid: "RCE4user1234",
+          planId: "p150",
+          months: 1,
+          devices: 1,
+          inboundId: 2,
+          status: "approved",
+        },
+      },
+    });
+    const panel = createMockPanel({ inboundFlow: "xtls-rprx-vision" });
+
+    const res = await processApprovedOrders({
+      db,
+      auth: {
+        async getUser() {
+          return { displayName: "Sharfiras", email: "sharfrasaqsan@gmail.com" };
+        },
+      },
+      xui: panel.xui,
+      inboundId: 1,
+      now,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(res.processed, 2);
+    assert.equal(res.failed, 0);
+
+    const clientsDump = db._dump("clients");
+    assert.equal(clientsDump.ordFirst.xuiName, "sharfrasaqsan-RCE4");
+    assert.equal(clientsDump.ordSecond.xuiName, "sharfrasaqsan-RCE4-ordS");
+    assert.notEqual(clientsDump.ordFirst.xuiName, clientsDump.ordSecond.xuiName);
+    assert.ok(panel.clients["sharfrasaqsan-RCE4"]);
+    assert.ok(panel.clients["sharfrasaqsan-RCE4-ordS"]);
+    assert.equal(panel.clients["sharfrasaqsan-RCE4"].totalGB, 500 * BYTES_PER_GB);
+    assert.equal(panel.clients["sharfrasaqsan-RCE4-ordS"].totalGB, 150 * BYTES_PER_GB);
+  });
 });

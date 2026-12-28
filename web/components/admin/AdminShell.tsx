@@ -254,7 +254,7 @@ export function AdminShell({
         aria-label="Admin mobile navigation"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 backdrop-blur-md lg:hidden"
       >
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-6">
           {ADMIN_NAV.map((item) => {
             const active = isNavActive(pathname, item.href);
             return (
@@ -262,12 +262,12 @@ export function AdminShell({
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition-colors ${
+                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[10px] font-medium transition-colors motion-reduce:transition-none ${
                   active ? "text-brand-text" : "text-muted hover:text-foreground"
                 }`}
               >
                 <AdminNavIcon href={item.href} />
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </Link>
             );
           })}

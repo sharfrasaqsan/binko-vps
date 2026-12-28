@@ -18,7 +18,10 @@ import {
 } from "@/lib/firebase";
 import { AppShell } from "@/components/AppShell";
 import { MyConnectionCard } from "@/components/MyConnectionCard";
-import { OrderStatusCard } from "@/components/plans/OrderStatusCard";
+import {
+  OrderStatusCard,
+  shouldShowClosedOrder,
+} from "@/components/plans/OrderStatusCard";
 import { formatPlanName, type OrderDoc } from "@/components/plans/types";
 import { DashboardAlerts } from "@/components/dashboard/DashboardAlerts";
 import { DashboardHero } from "@/components/dashboard/DashboardHero";
@@ -45,6 +48,7 @@ export default function DashboardPage() {
   const [docError, setDocError] = useState<string | null>(null);
   const [orders, setOrders] = useState<OrderDoc[]>([]);
   const [orderLoading, setOrderLoading] = useState(true);
+  const [dismissedOrderIds, setDismissedOrderIds] = useState<string[]>([]);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
@@ -154,6 +158,22 @@ export default function DashboardPage() {
             (a, b) =>
               (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
           );
+        const dismissed: string[] = [];
+        for (const ord of list) {
+          if (!ord.id) continue;
+          try {
+            if (window.localStorage.getItem(`binko_dismissed_order_${ord.id}`)) {
+              dismissed.push(ord.id);
+            }
+          } catch {
+            // ignore storage errors
+          }
+        }
+        if (dismissed.length > 0) {
+          setDismissedOrderIds((prev) =>
+            Array.from(new Set([...prev, ...dismissed]))
+          );
+        }
         setOrders(list);
         setOrderLoading(false);
       },
@@ -198,8 +218,24 @@ export default function DashboardPage() {
     subscriptions[0] ??
     null;
   const docExists = record !== null;
-  const openOrders = orders.filter((o) => o.status !== "completed");
+  const openOrders = orders.filter((o) => {
+    if (o.status === "completed") return false;
+    if (o.status === "rejected" || o.status === "failed") {
+      return shouldShowClosedOrder(o, orders, dismissedOrderIds, nowMs);
+    }
+    return true;
+  });
   const primaryOrder = openOrders[0] ?? null;
+
+  function dismissOrderNotice(orderId: string | undefined) {
+    if (!orderId) return;
+    try {
+      window.localStorage.setItem(`binko_dismissed_order_${orderId}`, "1");
+    } catch {
+      // ignore storage errors
+    }
+    setDismissedOrderIds((prev) => Array.from(new Set([...prev, orderId])));
+  }
 
   const isSynced =
     record !== null &&
@@ -352,7 +388,16 @@ export default function DashboardPage() {
         primaryOrder ? (
           <div className="space-y-4">
             {openOrders.slice(0, 3).map((ord) => (
-              <OrderStatusCard key={ord.id ?? ord.planId} order={ord} />
+              <OrderStatusCard
+                key={ord.id ?? ord.planId}
+                order={ord}
+                onDismiss={
+                  (ord.status === "rejected" || ord.status === "failed") &&
+                  ord.id
+                    ? () => dismissOrderNotice(ord.id)
+                    : undefined
+                }
+              />
             ))}
             {primaryOrder.status === "rejected" && (
               <Link
@@ -384,7 +429,15 @@ export default function DashboardPage() {
       ) : !isSynced ? (
         <div className="space-y-4">
           {openOrders.slice(0, 3).map((ord) => (
-            <OrderStatusCard key={ord.id ?? ord.planId} order={ord} />
+            <OrderStatusCard
+              key={ord.id ?? ord.planId}
+              order={ord}
+              onDismiss={
+                (ord.status === "rejected" || ord.status === "failed") && ord.id
+                  ? () => dismissOrderNotice(ord.id)
+                  : undefined
+              }
+            />
           ))}
           <section className="animate-fade-up rounded-2xl border border-border bg-surface p-6 shadow-sm motion-reduce:animate-none">
             <h2 className="text-base font-semibold text-foreground">
@@ -433,7 +486,16 @@ export default function DashboardPage() {
           {openOrders.length > 0 && (
             <div className="space-y-4">
               {openOrders.slice(0, 3).map((ord) => (
-                <OrderStatusCard key={ord.id ?? ord.planId} order={ord} />
+                <OrderStatusCard
+                  key={ord.id ?? ord.planId}
+                  order={ord}
+                  onDismiss={
+                    (ord.status === "rejected" || ord.status === "failed") &&
+                    ord.id
+                      ? () => dismissOrderNotice(ord.id)
+                      : undefined
+                  }
+                />
               ))}
             </div>
           )}

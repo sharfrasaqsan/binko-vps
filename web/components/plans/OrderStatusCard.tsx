@@ -5,6 +5,31 @@ import {
   type OrderStatus,
 } from "@/components/plans/types";
 
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function isDismissibleOrderStatus(status: OrderStatus | undefined): boolean {
+  return status === "completed" || status === "rejected" || status === "failed";
+}
+
+export function shouldShowClosedOrder(
+  order: OrderDoc,
+  allOrders: OrderDoc[],
+  dismissedIds: string[],
+  nowMs: number | null
+): boolean {
+  if (order.id && dismissedIds.includes(order.id)) return false;
+  const createdMs = order.createdAt?.toMillis?.() ?? 0;
+  if (nowMs !== null && createdMs > 0 && nowMs - createdMs > SEVEN_DAYS_MS) {
+    return false;
+  }
+  const hasNewerOrder = allOrders.some(
+    (other) =>
+      other.id !== order.id &&
+      (other.createdAt?.toMillis?.() ?? 0) > createdMs
+  );
+  return !hasNewerOrder;
+}
+
 interface OrderStatusCardProps {
   order: OrderDoc;
   onDismiss?: () => void;
@@ -363,11 +388,11 @@ export function OrderStatusCard({ order, onDismiss }: OrderStatusCardProps) {
             </div>
           </div>
 
-          {order.status === "completed" && onDismiss && (
+          {isDismissibleOrderStatus(order.status) && onDismiss && (
             <button
               type="button"
               onClick={onDismiss}
-              aria-label="Dismiss completed order notice"
+              aria-label="Dismiss order notice"
               className="shrink-0 rounded-lg px-2 py-1 text-xs text-muted hover:bg-surface-subtle hover:text-foreground"
             >
               ✕
