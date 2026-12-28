@@ -376,7 +376,11 @@ export default function DashboardPage() {
   if (record?.limit === 0) {
     subtitleParts.push("Unlimited");
   } else if (record?.planId) {
-    subtitleParts.push(formatPlanName(record.planId));
+    const limitGb =
+      typeof record.limit === "number" && record.limit > 0
+        ? Math.round(record.limit / (1024 ** 3))
+        : undefined;
+    subtitleParts.push(formatPlanName(record.planId, limitGb));
   }
   if (typeof record?.devices === "number") {
     subtitleParts.push(
@@ -521,7 +525,15 @@ export default function DashboardPage() {
                           : "border-transparent text-muted hover:text-foreground"
                       }`}
                     >
-                      Connection {idx + 1} · {formatPlanName(sub.planId)}
+                      Connection {idx + 1} ·{" "}
+                      {sub.limit === 0
+                        ? "Unlimited"
+                        : formatPlanName(
+                            sub.planId,
+                            typeof sub.limit === "number" && sub.limit > 0
+                              ? Math.round(sub.limit / (1024 ** 3))
+                              : undefined
+                          )}
                     </button>
                   );
                 })}

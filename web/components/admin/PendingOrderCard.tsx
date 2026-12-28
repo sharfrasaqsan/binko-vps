@@ -90,7 +90,7 @@ export function PendingOrderCard({
         <div className="min-w-0">
           <dt className="text-[11px] text-muted">Plan</dt>
           <dd className="mt-0.5 truncate font-semibold text-foreground">
-            {formatPlanName(order.planId)}
+            {formatPlanName(order.planId, order.planGb)}
           </dd>
         </div>
         <div>

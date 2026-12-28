@@ -304,8 +304,7 @@ function AdminOrdersContent({
       const resolvedEmail =
         order.customerEmail?.trim() ||
         c?.email?.trim() ||
-        u?.phone?.trim() ||
-        ownerUid;
+        undefined;
       const resolvedPhone = order.customerPhone?.trim() || u?.phone?.trim();
       const resolvedInboundId =
         typeof order.inboundId === "number"
@@ -317,7 +316,9 @@ function AdminOrdersContent({
           ? inboundsMap[resolvedInboundId]
           : undefined);
       const resolvedTargetXuiName =
-        order.targetXuiName?.trim() || targetClient?.xuiName?.trim();
+        order.targetXuiName?.trim() ||
+        targetClient?.xuiName?.trim() ||
+        c?.xuiName?.trim();
       const resolvedAmount =
         typeof order.amount === "number"
           ? order.amount
@@ -332,6 +333,7 @@ function AdminOrdersContent({
         ...(resolvedTargetXuiName
           ? { targetXuiName: resolvedTargetXuiName }
           : {}),
+        ...(plan ? { planGb: plan.gb } : {}),
         ...(typeof resolvedAmount === "number" ? { amount: resolvedAmount } : {}),
       };
     };

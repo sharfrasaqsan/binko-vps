@@ -12,6 +12,7 @@ export interface AdminOrderDoc {
   customerEmail?: string;
   customerPhone?: string;
   planId?: string;
+  planGb?: number;
   months?: number;
   devices?: number;
   amount?: number;

@@ -387,8 +387,15 @@ async function main() {
         fetchClientTraffic(baseUrl, basePath, token, trimmedName),
         fetchClientIps(baseUrl, basePath, token, trimmedName),
       ]);
+      const existingPaidUntil = doc.get("paidUntil");
+      const shouldSyncPaidUntil =
+        typeof existingPaidUntil === "number" &&
+        traffic.expiry > 0 &&
+        existingPaidUntil !== traffic.expiry;
+
       const payload = {
         ...traffic,
+        ...(shouldSyncPaidUntil ? { paidUntil: traffic.expiry } : {}),
         ...(ipInfo ?? {}),
         serverMissing: false,
       };

@@ -75,7 +75,7 @@ export function OrderHistoryList({
         item.customerEmail,
         item.uid,
         item.id,
-        formatPlanName(item.planId),
+        formatPlanName(item.planId, item.planGb),
       ]
         .filter(Boolean)
         .join(" ")
@@ -107,7 +107,7 @@ export function OrderHistoryList({
                     </p>
                   )}
                   <p className="mt-1.5 font-medium text-foreground">
-                    {formatPlanName(order.planId)}{" "}
+                    {formatPlanName(order.planId, order.planGb)}{" "}
                     <span className="font-normal text-muted">
                       · {formatOrderMeta(order)}
                     </span>
@@ -203,21 +203,31 @@ export function OrderHistoryList({
                       key={item.id}
                       className="transition-colors hover:bg-surface-subtle/40"
                     >
-                      <td className="max-w-[220px] px-4 py-3">
+                      <td className="max-w-[240px] px-4 py-3">
                         <p className="truncate font-semibold text-foreground">
                           {item.customerName ||
                             item.customerEmail ||
-                            item.uid ||
-                            item.id}
+                            item.targetXuiName ||
+                            "Customer"}
                         </p>
-                        {item.customerName && item.customerEmail && (
+                        {(item.customerPhone ||
+                          item.customerEmail ||
+                          item.targetXuiName ||
+                          item.inboundName) && (
                           <p className="truncate text-[11px] text-muted">
-                            {item.customerEmail}
+                            {[
+                              item.customerPhone,
+                              item.customerName ? item.customerEmail : null,
+                              item.targetXuiName,
+                              item.inboundName,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
                           </p>
                         )}
                       </td>
                       <td className="px-4 py-3 font-medium text-foreground">
-                        {formatPlanName(item.planId)}
+                        {formatPlanName(item.planId, item.planGb)}
                       </td>
                       <td className="px-4 py-3 text-muted">
                         {formatOrderMeta(item)}
@@ -256,16 +266,26 @@ export function OrderHistoryList({
                     <p className="truncate text-sm font-semibold text-foreground">
                       {item.customerName ||
                         item.customerEmail ||
-                        item.uid ||
-                        item.id}
+                        item.targetXuiName ||
+                        "Customer"}
                     </p>
-                    {item.customerName && item.customerEmail && (
+                    {(item.customerPhone ||
+                      item.customerEmail ||
+                      item.targetXuiName ||
+                      item.inboundName) && (
                       <p className="truncate text-[11px] text-muted">
-                        {item.customerEmail}
+                        {[
+                          item.customerPhone,
+                          item.customerName ? item.customerEmail : null,
+                          item.targetXuiName,
+                          item.inboundName,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </p>
                     )}
                     <p className="mt-1.5 font-medium text-foreground">
-                      {formatPlanName(item.planId)}{" "}
+                      {formatPlanName(item.planId, item.planGb)}{" "}
                       <span className="font-normal text-muted">
                         · {formatOrderMeta(item)}
                       </span>
