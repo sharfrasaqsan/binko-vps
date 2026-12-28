@@ -31,15 +31,19 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
         items: [
           {
             q: "How often does my data reset?",
-            a: "Your plan's monthly GB allowance resets every 30 days from your period start date. Unlimited plans have no data cap.",
+            a: "Your plan's monthly GB allowance resets every 30 days from your period start date. Unlimited plans have no data cap. Your Dashboard shows a 30-day period timeline of used, current, and upcoming resets.",
           },
           {
             q: "Does unused data roll over to the next 30-day period?",
             a: "No. Unused data expires at the end of each 30-day period when your usage resets.",
           },
           {
+            q: "Can I choose which server or inbound to use?",
+            a: "Yes. When ordering a new connection on Plans, select your preferred server/inbound before choosing a plan. Renewals stay on the same server.",
+          },
+          {
             q: "Can I change my plan or connection count before my current plan expires?",
-            a: "No. While your current plan is active, you can only renew the same plan with the same number of connections. You can choose a different plan or connection count after your current expiry date.",
+            a: "An existing connection can only be renewed with the same plan, server, and connection count until it expires. However, you can order a separate new connection at any time with a different plan, server, or connection count.",
           },
         ],
       },
@@ -63,11 +67,11 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
         items: [
           {
             q: "How do I pay and what happens after I upload my slip?",
-            a: "Transfer the exact total to the bank account shown on Plans using the generated payment reference code, then upload your slip (JPG, PNG, or PDF, max 5 MB). Orders require manual approval; once approved, provisioning runs automatically.",
+            a: "Transfer the exact total to the bank account shown on Plans using the generated payment reference code, then upload your slip (JPG, PNG, or PDF, max 5 MB). In-person cash payments can also be recorded directly by an admin. Orders require manual approval; once approved, provisioning runs automatically.",
           },
           {
-            q: "Can I place a second order while one is pending?",
-            a: "No. Only one open order is allowed at a time until your current order is completed or rejected.",
+            q: "Can I place a second order while I already have an active or pending order?",
+            a: "Yes. You can place a separate order for a new connection at any time. Each new connection is provisioned separately and appears as its own connection tab on your Dashboard.",
           },
           {
             q: "What if I have a billing or refund question?",
@@ -80,12 +84,12 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
         title: "Connection",
         items: [
           {
-            q: "Where do I find my connection link and QR code?",
-            a: "Sign in to your Dashboard and open the My connection card to copy your link or view your QR code.",
+            q: "Where do I find my connection link, QR code, and connected IPs?",
+            a: "Sign in to your Dashboard, select the connection tab you want, and check the My connection panel to show or copy your link, view your QR code, and see your live Connected IPs and remaining IP slots.",
           },
           {
             q: "How many devices can I connect at once?",
-            a: "Depending on your order, your plan allows either 1 connection (IP) or 2 simultaneous connections.",
+            a: "Depending on your order, each connection allows either 1 IP or 2 simultaneous IPs. Your Dashboard displays how many IPs are currently connected and how many remain.",
           },
         ],
       },
@@ -102,15 +106,19 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
         items: [
           {
             q: "எனது டேட்டா எத்தனை நாட்களுக்கு ஒருமுறை மீட்டமைக்கப்படும்?",
-            a: "உங்கள் திட்டத்தின் டேட்டா அளவு ஒவ்வொரு 30 நாட்களுக்கும் ஒருமுறை மீட்டமைக்கப்படும். Unlimited திட்டங்களுக்கு டேட்டா வரம்பு இல்லை.",
+            a: "உங்கள் திட்டத்தின் டேட்டா அளவு ஒவ்வொரு 30 நாட்களுக்கும் ஒருமுறை மீட்டமைக்கப்படும். Unlimited திட்டங்களுக்கு டேட்டா வரம்பு இல்லை. Dashboard-இல் 30 நாள் காலவரிசை (timeline) காட்டப்படும்.",
           },
           {
             q: "பயன்படுத்தாத டேட்டா அடுத்த மாதத்திற்குச் செல்லுமா?",
             a: "இல்லை. ஒவ்வொரு 30 நாள் காலத்தின் முடிவிலும் பயன்படுத்தாத டேட்டா காலாவதியாகிவிடும்.",
           },
           {
+            q: "சர்வர் (Inbound) தேர்ந்தெடுக்க முடியுமா?",
+            a: "ஆம். Plans பக்கத்தில் புதிய இணைப்பை ஆர்டர் செய்யும்போது, திட்டத்தைத் தேர்ந்தெடுப்பதற்கு முன் உங்கள் விருப்பமான சர்வரை (Inbound) தேர்ந்தெடுக்கலாம். புதுப்பித்தல் அதே சர்வரில் தொடரும்.",
+          },
+          {
             q: "திட்டம் முடிவதற்கு முன் திட்டம் அல்லது இணைப்பு எண்ணிக்கையை மாற்ற முடியுமா?",
-            a: "இல்லை. தற்போதைய திட்டம் செயலில் இருக்கும்போது அதே திட்டத்தையும் அதே இணைப்பு எண்ணிக்கையையும் மட்டுமே புதுப்பிக்க முடியும். காலாவதி தேதிக்குப் பிறகு மாற்றலாம்.",
+            a: "தற்போதைய இணைப்பை அதன் காலாவதி தேதி வரை அதே திட்டம் மற்றும் இணைப்பு எண்ணிக்கையுடன் மட்டுமே புதுப்பிக்க முடியும். ஆனால் எந்த நேரத்திலும் வேறு திட்டம் அல்லது சர்வருடன் தனி புதிய இணைப்பை ஆர்டர் செய்யலாம்.",
           },
         ],
       },
@@ -131,14 +139,14 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
       {
         key: "payment",
         title: "கட்டணம்",
-        items: [
+          items: [
           {
             q: "கட்டணம் செலுத்திய பிறகு என்ன நடக்கும்?",
-            a: "Plans பக்கத்தில் காட்டப்படும் வங்கிக் கணக்கிற்கு குறிப்புக் குறியீட்டுடன் (reference code) பணம் செலுத்தி ரசீதைப் பதிவேற்றவும் (JPG, PNG அல்லது PDF, அதிகபட்சம் 5 MB). ஆர்டர்கள் கைமுறையாக (manual approval) சரிபார்க்கப்பட்டு ஒப்புதல் பெற்றதும் தானாகச் செயல்படுத்தப்படும்.",
+            a: "Plans பக்கத்தில் காட்டப்படும் வங்கிக் கணக்கிற்கு குறிப்புக் குறியீட்டுடன் (reference code) பணம் செலுத்தி ரசீதைப் பதிவேற்றவும் (JPG, PNG அல்லது PDF, அதிகபட்சம் 5 MB). நேரடி ரொக்கக் கட்டணங்களையும் (cash) நிர்வாகி பதிவு செய்யலாம். ஒப்புதல் பெற்றதும் தானாகச் செயல்படுத்தப்படும்.",
           },
           {
-            q: "ஒரு ஆர்டர் நிலுவையில் இருக்கும்போது இன்னொரு ஆர்டர் செய்ய முடியுமா?",
-            a: "இல்லை. தற்போதைய ஆர்டர் முடியும் வரை அல்லது நிராகரிக்கப்படும் வரை ஒரு நேரத்தில் ஒரு திறந்த ஆர்டர் மட்டுமே அனுமதிக்கப்படும்.",
+            q: "ஒரு ஆர்டர் நிலுவையில் அல்லது செயலில் இருக்கும்போது இன்னொரு ஆர்டர் செய்ய முடியுமா?",
+            a: "ஆம். புதிய இணைப்புக்காக எந்த நேரத்திலும் தனி ஆர்டர் செய்யலாம். ஒவ்வொரு புதிய இணைப்பும் Dashboard-இல் தனித் தாவலாக (tab) தோன்றும்.",
           },
           {
             q: "கட்டணம் அல்லது பணத்தைத் திரும்பப் பெறுவது தொடர்பான கேள்விகளுக்கு என்ன செய்வது?",
@@ -151,12 +159,12 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
         title: "இணைப்பு",
         items: [
           {
-            q: "எனது இணைப்பு லிங்க் மற்றும் QR குறியீடு எங்கே இருக்கும்?",
-            a: "Dashboard-இல் உள்ள My connection பகுதியில் உங்கள் லிங்கை நகலெடுக்கலாம் அல்லது QR குறியீட்டைப் பார்க்கலாம்.",
+            q: "எனது இணைப்பு லிங்க், QR குறியீடு மற்றும் இணைக்கப்பட்ட IP-களை எங்கே பார்ப்பது?",
+            a: "Dashboard-இல் உங்கள் இணைப்புத் தாவலைத் தேர்ந்தெடுத்து My connection பகுதியில் லிங்கை நகலெடுக்கலாம், QR குறியீட்டைப் பார்க்கலாம், மேலும் தற்போது இணைக்கப்பட்டுள்ள IP எண்ணிக்கையையும் மீதமுள்ள இடங்களையும் பார்க்கலாம்.",
           },
           {
             q: "ஒரே நேரத்தில் எத்தனை சாதனங்களில் இணைக்கலாம்?",
-            a: "உங்கள் ஆர்டரைப் பொறுத்து 1 இணைப்பு (IP) அல்லது 2 இணைப்புகள் வரை ஒரே நேரத்தில் பயன்படுத்தலாம்.",
+            a: "உங்கள் ஆர்டரைப் பொறுத்து ஒவ்வொரு இணைப்பும் 1 IP அல்லது 2 IP-கள் வரை ஒரே நேரத்தில் அனுமதிக்கும்.",
           },
         ],
       },
@@ -173,15 +181,19 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
         items: [
           {
             q: "මගේ දත්ත කොපමණ කාලයකට වරක් reset වේද?",
-            a: "ඔබේ සැලසුමේ දත්ත ප්‍රමාණය සෑම දින 30 කට වරක්ම reset වේ. Unlimited සැලසුම් සඳහා දත්ත සීමාවක් නොමැත.",
+            a: "ඔබේ සැලසුමේ දත්ත ප්‍රමාණය සෑම දින 30 කට වරක්ම reset වේ. Unlimited සැලසුම් සඳහා දත්ත සීමාවක් නොමැත. Dashboard හි දින 30 කාලසටහන (timeline) පෙන්වයි.",
           },
           {
             q: "භාවිතා නොකළ දත්ත ඊළඟ මාසයට එකතු වේද?",
             a: "නැත. සෑම දින 30 කාලසීමාවක් අවසානයේදීම භාවිතා නොකළ දත්ත කල් ඉකුත් වේ.",
           },
           {
+            q: "මට server (Inbound) එක තෝරා ගත හැකිද?",
+            a: "ඔව්. Plans පිටුවේ නව සම්බන්ධතාවයක් ඇණවුම් කරන විට සැලසුම තේරීමට පෙර ඔබ කැමති server (Inbound) එක තෝරාගත හැක. අලුත් කිරීම් (Renewals) එම server එකේම පවතී.",
+          },
+          {
             q: "වත්මන් සැලසුම කල් ඉකුත් වීමට පෙර සැලසුම හෝ සම්බන්ධතා ගණන වෙනස් කළ හැකිද?",
-            a: "නැත. සැලසුම ක්‍රියාත්මකව පවතින තුරු ඔබට අලුත් කළ හැක්කේ එම සැලසුම සහ එම සම්බන්ධතා ගණනම පමණි. කල් ඉකුත් වීමෙන් පසු වෙනස් කළ හැක.",
+            a: "පවතින සම්බන්ධතාවයක් කල් ඉකුත් වන තුරු එම සැලසුම හා සම්බන්ධතා ගණනම පමණක් අලුත් කළ හැක. නමුත් ඕනෑම වේලාවක වෙනත් සැලසුමක් හෝ server එකක් සමඟ වෙනම නව සම්බන්ධතාවයක් ඇණවුම් කළ හැක.",
           },
         ],
       },
@@ -205,11 +217,11 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
         items: [
           {
             q: "ගෙවීම සිදු කර රිසිට්පත එවූ පසු කුමක් සිදුවේද?",
-            a: "Plans පිටුවේ ඇති බැංකු ගිණුමට ලබා දෙන reference code එක සමඟ මුදල් ගෙවා රිසිට්පත (JPG, PNG, හෝ PDF, උපරිම 5 MB) උඩුගත කරන්න. ඇණවුම් අතින් (manual approval) පරීක්ෂා කර අනුමත කළ පසු ස්වයංක්‍රීයව සක්‍රීය වේ.",
+            a: "Plans පිටුවේ ඇති බැංකු ගිණුමට ලබා දෙන reference code එක සමඟ මුදල් ගෙවා රිසිට්පත (JPG, PNG, හෝ PDF, උපරිම 5 MB) උඩුගත කරන්න. අතින් සිදු කරන මුදල් ගෙවීම් (cash) පරිපාලක විසින් ඇතුළත් කළ හැක. අනුමත කළ පසු ස්වයංක්‍රීයව සක්‍රීය වේ.",
           },
           {
-            q: "ඇණවුමක් විභාග වෙමින් තිබියදී තවත් ඇණවුමක් දැමිය හැකිද?",
-            a: "නැත. වත්මන් ඇණවුම අවසන් වන තුරු හෝ ප්‍රතික්ෂේප වන තුරු එක් වරකට එක් විවෘත ඇණවුමක් පමණක් තැබිය හැක.",
+            q: "ඇණවුමක් විභාග වෙමින් හෝ සක්‍රීයව තිබියදී තවත් ඇණවුමක් දැමිය හැකිද?",
+            a: "ඔව්. නව සම්බන්ධතාවයක් සඳහා ඕනෑම වේලාවක වෙනම ඇණවුමක් දැමිය හැක. සෑම නව සම්බන්ධතාවයක්ම Dashboard හි වෙනම tab එකක් ලෙස පෙන්වයි.",
           },
           {
             q: "ගෙවීම් හෝ මුදල් ආපසු ලබා ගැනීම පිළිබඳ ගැටලුවක් ඇත්නම් කුමක් කළ යුතුද?",
@@ -222,12 +234,12 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
         title: "සම්බන්ධතාවය",
         items: [
           {
-            q: "මගේ සම්බන්ධතා සබැඳිය සහ QR කේතය සොයා ගන්නේ කොහෙන්ද?",
-            a: "Dashboard හි My connection කාඩ්පතෙන් ඔබේ සබැඳිය copy කිරීමට හෝ QR කේතය බැලීමට හැකිය.",
+            q: "මගේ සම්බන්ධතා සබැඳිය, QR කේතය සහ සම්බන්ධිත IP ගණන සොයා ගන්නේ කොහෙන්ද?",
+            a: "Dashboard හි අදාළ සම්බන්ධතා tab එක තෝරා My connection කොටසෙන් සබැඳිය copy කිරීමට, QR කේතය බැලීමට සහ දැනට සම්බන්ධ වී ඇති IP ගණන හා ඉතිරි IP ගණන බලා ගැනීමට හැකිය.",
           },
           {
             q: "එකවර උපාංග කීයක් සම්බන්ධ කළ හැකිද?",
-            a: "ඔබේ ඇණවුම අනුව එකවර සම්බන්ධතා 1 ක් (IP) හෝ 2 ක් භාවිතා කළ හැක.",
+            a: "ඔබේ ඇණවුම අනුව එක් සම්බන්ධතාවයකට එකවර IP 1 ක් හෝ 2 ක් භාවිතා කළ හැක.",
           },
         ],
       },

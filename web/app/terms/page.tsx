@@ -38,13 +38,14 @@ export default function TermsPage() {
 
         <section className="space-y-1.5">
           <h2 className="text-sm font-semibold text-foreground">
-            2. Plans, Resets &amp; Connections
+            2. Plans, Servers, Resets &amp; Connections
           </h2>
           <p>
             Data allowances reset every 30 days during an active plan, and
-            unused data expires at each reset. Plans and connection limits (1 or
-            2 simultaneous connections) cannot be changed until your current
-            plan expires. P2P / Torrent traffic is restricted.
+            unused data expires at each reset. Existing connections keep their
+            selected server, plan, and connection limit (1 or 2 simultaneous
+            IPs) until expiry; separate new connections can be ordered
+            independently at any time. P2P / Torrent traffic is restricted.
           </p>
         </section>
 
@@ -53,7 +54,8 @@ export default function TermsPage() {
             3. Payments &amp; Non-Refundable Policy
           </h2>
           <p>
-            Orders are verified manually after bank slip upload. All approved
+            Bank transfer orders are verified manually after slip upload, and
+            in-person cash payments may be recorded by an admin. All approved
             orders are non-refundable.
           </p>
         </section>

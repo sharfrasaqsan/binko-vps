@@ -65,6 +65,8 @@ export default function SignUpPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [step, setStep] = useState<"details" | "terms">("details");
+  const [pendingMethod, setPendingMethod] = useState<"email" | "google">("email");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
@@ -120,7 +122,7 @@ export default function SignUpPage() {
     }
   }
 
-  async function handleSignUp(e: FormEvent) {
+  function handleContinueToTerms(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setNotice(null);
@@ -158,10 +160,37 @@ export default function SignUpPage() {
       setError("Passwords do not match.");
       return;
     }
+    if (hasTurnstileEnabled && !turnstileToken) {
+      setError("Please complete the verification check.");
+      return;
+    }
+
+    setPendingMethod("email");
+    setAcceptedTerms(false);
+    setStep("terms");
+  }
+
+  function handleGoogleContinueToTerms() {
+    setError(null);
+    setNotice(null);
+    setPendingMethod("google");
+    setAcceptedTerms(false);
+    setStep("terms");
+  }
+
+  async function handleAcceptAndCreate() {
     if (!acceptedTerms) {
       setError("Please accept the Terms of Service and Privacy Policy.");
       return;
     }
+    if (pendingMethod === "google") {
+      await handleGoogleSignUp();
+      return;
+    }
+
+    setError(null);
+    setNotice(null);
+    const trimmedName = name.trim();
 
     setSubmitting(true);
     try {
@@ -195,6 +224,7 @@ export default function SignUpPage() {
       setNotice("Verification email sent. Please check your inbox.");
     } catch (err) {
       recordFailure(getSignUpErrorMessage(err));
+      setStep("details");
     } finally {
       setSubmitting(false);
     }
@@ -379,14 +409,27 @@ export default function SignUpPage() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-sm rounded-3xl border border-border bg-surface p-7 shadow-sm">
+      <div
+        className={`w-full rounded-3xl border border-border bg-surface p-7 shadow-sm ${
+          step === "terms" ? "max-w-lg" : "max-w-sm"
+        }`}
+      >
         <div className="mb-6">
-          <BinkoLogo showWordmark size="md" />
+          <div className="flex items-center justify-between gap-2">
+            <BinkoLogo showWordmark size="md" />
+            <span className="rounded-full border border-border bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium text-muted">
+              Step {step === "details" ? "1" : "2"} of 2
+            </span>
+          </div>
           <h1 className="mt-4 text-xl font-semibold tracking-tight text-foreground">
-            Create account
+            {step === "details"
+              ? "Create account"
+              : "Accept Terms & Conditions"}
           </h1>
           <p className="mt-1 text-sm text-muted">
-            Sign up to choose your Binko plan
+            {step === "details"
+              ? "Sign up to choose your Binko plan"
+              : "Please review and accept our terms before creating your account."}
           </p>
         </div>
 
@@ -399,7 +442,125 @@ export default function SignUpPage() {
           </div>
         )}
 
-        <form onSubmit={handleSignUp} className="relative space-y-4">
+        {step === "terms" ? (
+          <div className="space-y-4">
+            <div className="max-h-72 space-y-3 overflow-y-auto rounded-2xl border border-border bg-surface-subtle/60 p-4 text-xs leading-relaxed text-muted">
+              <section className="space-y-1">
+                <h2 className="font-semibold text-foreground">
+                  1. Private Invited Service
+                </h2>
+                <p>
+                  Binko is a private service for invited and referred users. You
+                  are responsible for keeping your account credentials and
+                  personal connection link private.
+                </p>
+              </section>
+
+              <section className="space-y-1">
+                <h2 className="font-semibold text-foreground">
+                  2. Plans, Servers, Resets &amp; Connections
+                </h2>
+                <p>
+                  Data allowances reset every 30 days during an active plan, and
+                  unused data expires at each reset. Existing connections keep
+                  their selected server, plan, and connection limit (1 or 2
+                  simultaneous IPs) until expiry; separate new connections can
+                  be ordered independently at any time. P2P / Torrent traffic is
+                  restricted.
+                </p>
+              </section>
+
+              <section className="space-y-1">
+                <h2 className="font-semibold text-foreground">
+                  3. Payments &amp; Non-Refundable Policy
+                </h2>
+                <p>
+                  Bank transfer orders are verified manually after slip upload,
+                  and in-person cash payments may be recorded by an admin. All
+                  approved orders are non-refundable.
+                </p>
+              </section>
+
+              <section className="space-y-1">
+                <h2 className="font-semibold text-foreground">
+                  4. Privacy &amp; Data Usage
+                </h2>
+                <p>
+                  We store only your account details, order records and payment
+                  slips, support tickets, active connected IP counts, and
+                  aggregate byte-count usage needed to operate your plan.
+                </p>
+              </section>
+
+              <p className="pt-1 text-[11px]">
+                Read full{" "}
+                <Link
+                  href="/terms"
+                  target="_blank"
+                  className="font-medium text-brand-text hover:underline"
+                >
+                  Terms of Service
+                </Link>{" "}
+                and{" "}
+                <Link
+                  href="/privacy"
+                  target="_blank"
+                  className="font-medium text-brand-text hover:underline"
+                >
+                  Privacy Policy
+                </Link>
+                .
+              </p>
+            </div>
+
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-surface-subtle/40 px-3.5 py-3 text-xs text-foreground">
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => setAcceptedTerms(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-border accent-brand"
+              />
+              <span>
+                I have read and accept the{" "}
+                <span className="font-semibold">Terms of Service</span> and{" "}
+                <span className="font-semibold">Privacy Policy</span>.
+              </span>
+            </label>
+
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => {
+                  setError(null);
+                  setStep("details");
+                }}
+                className="rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-60"
+              >
+                ← Back
+              </button>
+              <button
+                type="button"
+                disabled={submitting || !acceptedTerms}
+                onClick={handleAcceptAndCreate}
+                className="flex-1 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {submitting
+                  ? pendingMethod === "google"
+                    ? "Connecting Google..."
+                    : "Creating account..."
+                  : pendingMethod === "google"
+                  ? "Accept & Continue with Google"
+                  : "Accept & Create account"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <form
+              onSubmit={handleContinueToTerms}
+              className="relative space-y-4"
+            >
           <input
             type="text"
             name="website"
@@ -486,47 +647,16 @@ export default function SignUpPage() {
             />
           </div>
 
-          <label className="flex items-start gap-2.5 text-xs text-muted">
-            <input
-              type="checkbox"
-              required
-              checked={acceptedTerms}
-              onChange={(e) => setAcceptedTerms(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-border accent-brand"
-            />
-            <span>
-              I agree to the{" "}
-              <Link
-                href="/terms"
-                target="_blank"
-                className="font-medium text-brand-text hover:underline"
-              >
-                Terms of Service
-              </Link>{" "}
-              and{" "}
-              <Link
-                href="/privacy"
-                target="_blank"
-                className="font-medium text-brand-text hover:underline"
-              >
-                Privacy Policy
-              </Link>
-              .
-            </span>
-          </label>
-
           <TurnstileWidget onToken={setTurnstileToken} />
 
           <button
             type="submit"
-            disabled={submitting || !acceptedTerms || cooldownLeft > 0}
+            disabled={submitting || cooldownLeft > 0}
             className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             {cooldownLeft > 0
               ? `Wait ${cooldownLeft}s`
-              : submitting
-              ? "Creating account..."
-              : "Create account"}
+              : "Continue"}
           </button>
         </form>
 
@@ -539,11 +669,13 @@ export default function SignUpPage() {
             <span className="h-px w-full bg-border" aria-hidden="true" />
           </div>
           <GoogleSignInButton
-            onClick={handleGoogleSignUp}
-            disabled={submitting || !acceptedTerms}
+            onClick={handleGoogleContinueToTerms}
+            disabled={submitting}
             label="Sign up with Google"
           />
         </div>
+          </>
+        )}
 
         <p className="mt-5 border-t border-border pt-4 text-center text-xs text-muted">
           Already have an account?{" "}

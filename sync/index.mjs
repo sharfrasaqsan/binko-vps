@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { applicationDefault, cert, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
@@ -19,42 +20,94 @@ function normalizeBasePath(rawPath) {
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }
 
-function buildClientIpsUrl(baseUrl, basePath, xuiName) {
+export function buildClientIpsUrls(baseUrl, basePath, xuiName) {
   const cleanBase = baseUrl.replace(/\/+$/, "");
   const cleanPath = normalizeBasePath(basePath);
-  return `${cleanBase}${cleanPath}/panel/api/clients/ips/${encodeURIComponent(xuiName)}`;
+  const encoded = encodeURIComponent(xuiName);
+  return [
+    `${cleanBase}${cleanPath}/panel/api/inbounds/clientIps/${encoded}`,
+    `${cleanBase}${cleanPath}/panel/api/clients/ips/${encoded}`,
+  ];
 }
 
-async function fetchClientIps(baseUrl, basePath, token, xuiName) {
-  try {
-    const url = buildClientIpsUrl(baseUrl, basePath, xuiName);
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/json",
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      console.warn(`Warning: IP fetch HTTP ${res.status} for ${xuiName}`);
-      return null;
+export function parseClientIpsPayload(payload) {
+  if (!payload || payload.success !== true) return null;
+
+  let raw = payload.obj;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed || /^no ip record$/i.test(trimmed)) {
+      return { connectedIps: [], connectedIpCount: 0 };
     }
-    const payload = await res.json();
-    if (!payload || payload.success !== true) return null;
-    const rawList = Array.isArray(payload.obj) ? payload.obj : [];
-    const connectedIps = rawList
-      .map((entry) => (typeof entry === "string" ? entry.trim() : ""))
-      .filter(Boolean);
-    return {
-      connectedIps,
-      connectedIpCount: connectedIps.length,
-    };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.warn(`Warning: IP fetch failed for ${xuiName}: ${msg}`);
-    return null;
+    if (trimmed.startsWith("[")) {
+      try {
+        raw = JSON.parse(trimmed);
+      } catch {
+        raw = trimmed.split(/[\r\n,]+/);
+      }
+    } else {
+      raw = trimmed.split(/[\r\n,]+/);
+    }
   }
+
+  const rawList = Array.isArray(raw) ? raw : [];
+  const seen = new Set();
+  const connectedIps = [];
+  for (const entry of rawList) {
+    const ip =
+      typeof entry === "string"
+        ? entry.trim()
+        : entry && typeof entry === "object" && typeof entry.ip === "string"
+          ? entry.ip.trim()
+          : "";
+    if (!ip || /^no ip record$/i.test(ip) || seen.has(ip)) continue;
+    seen.add(ip);
+    connectedIps.push(ip);
+  }
+
+  return {
+    connectedIps,
+    connectedIpCount: connectedIps.length,
+  };
+}
+
+export async function fetchClientIps(
+  baseUrl,
+  basePath,
+  token,
+  xuiName,
+  fetchFn = fetch
+) {
+  const urls = buildClientIpsUrls(baseUrl, basePath, xuiName);
+  let lastStatus = null;
+
+  for (const url of urls) {
+    try {
+      const res = await fetchFn(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        lastStatus = res.status;
+        continue;
+      }
+      const payload = await res.json();
+      const parsed = parseClientIpsPayload(payload);
+      if (parsed) return parsed;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`Warning: IP fetch failed for ${xuiName} (${url}): ${msg}`);
+    }
+  }
+
+  if (lastStatus !== null) {
+    console.warn(`Warning: IP fetch HTTP ${lastStatus} for ${xuiName}`);
+  }
+  return null;
 }
 
 function buildTrafficUrl(baseUrl, basePath, xuiName) {
@@ -320,8 +373,14 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  const message = err instanceof Error ? err.message : String(err);
-  console.error(`Fatal error: ${message}`);
-  process.exit(1);
-});
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isMainModule) {
+  main().catch((err) => {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`Fatal error: ${message}`);
+    process.exit(1);
+  });
+}

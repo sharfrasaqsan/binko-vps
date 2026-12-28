@@ -32,8 +32,9 @@ export default function PrivacyPage() {
           <p>
             We store only the account details you provide (name, email address,
             and optional mobile number), your order records and payment slips
-            for manual verification, support tickets, and aggregate byte-count
-            data usage needed to run your plan.
+            for manual verification, support tickets, active connected IP counts
+            to enforce connection limits, and aggregate byte-count data usage
+            needed to run your plan.
           </p>
         </section>
 
