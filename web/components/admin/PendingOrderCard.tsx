@@ -28,7 +28,7 @@ export function PendingOrderCard({
   const connections = order.devices === 2 ? 2 : 1;
 
   return (
-    <article className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+    <article className="py-5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-base font-semibold text-foreground">
@@ -43,7 +43,7 @@ export function PendingOrderCard({
         </span>
       </div>
 
-      <dl className="mt-3.5 grid grid-cols-2 gap-2.5 rounded-xl bg-surface-subtle p-3 text-xs sm:grid-cols-4">
+      <dl className="mt-3.5 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
         <div>
           <dt className="text-muted">Plan</dt>
           <dd className="mt-0.5 font-semibold text-foreground">
@@ -88,7 +88,7 @@ export function PendingOrderCard({
             type="button"
             disabled={isSlipLoading}
             onClick={onViewSlip}
-            className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-60 sm:w-auto"
+            className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-60 sm:w-auto motion-reduce:transition-none"
           >
             {isSlipLoading ? "Opening slip..." : "View slip"}
           </button>
@@ -100,7 +100,7 @@ export function PendingOrderCard({
               type="button"
               disabled={isBusy}
               onClick={() => onConfirmDecision(confirmAction)}
-              className={`rounded-xl px-3.5 py-2.5 text-xs font-semibold text-white transition-opacity disabled:opacity-60 ${
+              className={`rounded-xl px-3.5 py-2 text-xs font-semibold text-white transition-opacity disabled:opacity-60 motion-reduce:transition-none ${
                 confirmAction === "approved"
                   ? "bg-teal hover:opacity-90"
                   : "bg-danger hover:opacity-90"
@@ -116,7 +116,7 @@ export function PendingOrderCard({
               type="button"
               disabled={isBusy}
               onClick={onCancelConfirm}
-              className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-xs font-medium text-foreground hover:bg-surface-subtle"
+              className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground hover:bg-surface-subtle"
             >
               Cancel
             </button>
@@ -126,14 +126,14 @@ export function PendingOrderCard({
             <button
               type="button"
               onClick={() => onStartConfirm("approved")}
-              className="rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
+              className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover motion-reduce:transition-none"
             >
               Approve
             </button>
             <button
               type="button"
               onClick={() => onStartConfirm("rejected")}
-              className="rounded-xl border border-danger/40 bg-danger-soft/40 px-4 py-2.5 text-xs font-semibold text-danger-text transition-colors hover:bg-danger-soft"
+              className="rounded-xl border border-danger/40 bg-danger-soft/40 px-4 py-2 text-xs font-semibold text-danger-text transition-colors hover:bg-danger-soft motion-reduce:transition-none"
             >
               Reject
             </button>

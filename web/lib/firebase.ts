@@ -1,4 +1,5 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
+import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
 import { getAuth, type Auth } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
 
@@ -11,6 +12,8 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
+let appCheckInitialized = false;
+
 export function hasFirebaseConfig(): boolean {
   return Boolean(
     firebaseConfig.apiKey &&
@@ -20,7 +23,22 @@ export function hasFirebaseConfig(): boolean {
 }
 
 export function getFirebaseApp(): FirebaseApp {
-  return getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+  const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+  if (typeof window !== "undefined" && !appCheckInitialized) {
+    appCheckInitialized = true;
+    const siteKey = process.env.NEXT_PUBLIC_FIREBASE_APPCHECK_KEY?.trim();
+    if (siteKey) {
+      try {
+        initializeAppCheck(app, {
+          provider: new ReCaptchaV3Provider(siteKey),
+          isTokenAutoRefreshEnabled: true,
+        });
+      } catch {
+        // Ignore duplicate initialization in HMR
+      }
+    }
+  }
+  return app;
 }
 
 export function getFirebaseAuth(): Auth {

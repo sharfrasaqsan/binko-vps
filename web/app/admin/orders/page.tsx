@@ -159,25 +159,25 @@ function AdminOrdersContent({
   const recentOrders = orders.filter((o) => o.status !== "pending");
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-xs text-danger-text"
+          className="border-l-2 border-danger bg-danger-soft/60 px-4 py-3 text-xs text-danger-text"
         >
           {error}
         </div>
       )}
 
       {/* Mobile Tab Switcher */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-surface p-1 lg:hidden">
+      <div className="flex gap-6 border-b border-border lg:hidden">
         <button
           type="button"
           onClick={() => setMobileTab("pending")}
-          className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
+          className={`-mb-px border-b-2 pb-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none ${
             mobileTab === "pending"
-              ? "bg-brand text-white"
-              : "text-muted hover:text-foreground"
+              ? "border-foreground text-foreground"
+              : "border-transparent text-muted hover:text-foreground"
           }`}
         >
           Pending ({pendingOrders.length})
@@ -185,17 +185,17 @@ function AdminOrdersContent({
         <button
           type="button"
           onClick={() => setMobileTab("history")}
-          className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
+          className={`-mb-px border-b-2 pb-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none ${
             mobileTab === "history"
-              ? "bg-brand text-white"
-              : "text-muted hover:text-foreground"
+              ? "border-foreground text-foreground"
+              : "border-transparent text-muted hover:text-foreground"
           }`}
         >
           History ({recentOrders.length + history.length})
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         <section
           className={`space-y-4 lg:col-span-7 ${
             mobileTab === "pending" ? "block" : "hidden lg:block"
@@ -208,29 +208,31 @@ function AdminOrdersContent({
           {loadingData ? (
             <ListSkeleton count={3} />
           ) : pendingOrders.length === 0 ? (
-            <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
+            <p className="border-t border-border pt-4 text-sm text-muted">
               No pending orders.
-            </div>
+            </p>
           ) : (
-            pendingOrders.map((order) => (
-              <PendingOrderCard
-                key={order.id}
-                order={order}
-                confirmAction={
-                  confirming?.uid === order.id ? confirming.action : null
-                }
-                isBusy={busyUid === order.id}
-                isSlipLoading={slipLoadingUid === order.id}
-                onViewSlip={() => handleViewSlip(order)}
-                onStartConfirm={(action) =>
-                  setConfirming({ uid: order.id, action })
-                }
-                onCancelConfirm={() => setConfirming(null)}
-                onConfirmDecision={(action) =>
-                  handleDecision(order.id, action)
-                }
-              />
-            ))
+            <div className="divide-y divide-border border-y border-border">
+              {pendingOrders.map((order) => (
+                <PendingOrderCard
+                  key={order.id}
+                  order={order}
+                  confirmAction={
+                    confirming?.uid === order.id ? confirming.action : null
+                  }
+                  isBusy={busyUid === order.id}
+                  isSlipLoading={slipLoadingUid === order.id}
+                  onViewSlip={() => handleViewSlip(order)}
+                  onStartConfirm={(action) =>
+                    setConfirming({ uid: order.id, action })
+                  }
+                  onCancelConfirm={() => setConfirming(null)}
+                  onConfirmDecision={(action) =>
+                    handleDecision(order.id, action)
+                  }
+                />
+              ))}
+            </div>
           )}
         </section>
 

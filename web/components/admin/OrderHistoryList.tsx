@@ -84,44 +84,46 @@ export function OrderHistoryList({
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
             In progress / needs attention ({recentOrders.length})
           </h2>
-          {recentOrders.map((order) => (
-            <div
-              key={order.id}
-              className="flex items-start justify-between gap-4 rounded-2xl border border-border bg-surface p-4 text-xs shadow-sm"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-foreground">
-                  {order.customerName || order.customerEmail || order.id}
-                </p>
-                {order.customerName && order.customerEmail && (
-                  <p className="truncate text-[11px] text-muted">
-                    {order.customerEmail}
+          <div className="divide-y divide-border border-y border-border">
+            {recentOrders.map((order) => (
+              <div
+                key={order.id}
+                className="flex items-start justify-between gap-4 py-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-foreground">
+                    {order.customerName || order.customerEmail || order.id}
                   </p>
-                )}
-                <p className="mt-2 font-medium text-foreground">
-                  {formatPlanName(order.planId)}
-                </p>
-                <p className="mt-0.5 text-muted">{formatOrderMeta(order)}</p>
-                <p className="mt-0.5 text-[11px] text-muted">
-                  {formatAdminDate(order.createdAt)}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                {typeof order.amount === "number" && (
-                  <p className="text-sm font-semibold tabular-nums text-foreground">
-                    Rs {order.amount}
+                  {order.customerName && order.customerEmail && (
+                    <p className="truncate text-[11px] text-muted">
+                      {order.customerEmail}
+                    </p>
+                  )}
+                  <p className="mt-1.5 font-medium text-foreground">
+                    {formatPlanName(order.planId)}
                   </p>
-                )}
-                <span
-                  className={`mt-1 inline-block rounded-full px-2.5 py-0.5 font-medium ${statusPillClass(
-                    order.status
-                  )}`}
-                >
-                  {order.status}
-                </span>
+                  <p className="mt-0.5 text-muted">{formatOrderMeta(order)}</p>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    {formatAdminDate(order.createdAt)}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  {typeof order.amount === "number" && (
+                    <p className="text-sm font-semibold tabular-nums text-foreground">
+                      Rs {order.amount}
+                    </p>
+                  )}
+                  <span
+                    className={`mt-1 inline-block rounded-full px-2.5 py-0.5 font-medium ${statusPillClass(
+                      order.status
+                    )}`}
+                  >
+                    {order.status}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </section>
       )}
 
@@ -150,10 +152,10 @@ export function OrderHistoryList({
                     key={status}
                     type="button"
                     onClick={() => setStatusFilter(status)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium capitalize transition-colors ${
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium capitalize transition-colors motion-reduce:transition-none ${
                       statusFilter === status
-                        ? "bg-brand text-white"
-                        : "border border-border bg-surface text-muted hover:text-foreground"
+                        ? "border border-foreground bg-surface-subtle text-foreground"
+                        : "border border-border bg-transparent text-muted hover:text-foreground"
                     }`}
                   >
                     {status}
@@ -165,50 +167,52 @@ export function OrderHistoryList({
         )}
 
         {filteredHistory.length === 0 ? (
-          <div className="rounded-2xl border border-border bg-surface p-5 text-sm text-muted">
+          <p className="border-t border-border pt-4 text-sm text-muted">
             {history.length === 0
               ? "No completed orders in history yet."
               : "No matching orders on this page."}
-          </div>
+          </p>
         ) : (
-          filteredHistory.map((item) => (
-            <div
-              key={item.id}
-              className="flex items-start justify-between gap-4 rounded-2xl border border-border bg-surface p-4 text-xs shadow-sm lg:p-3"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-foreground">
-                  {item.customerName || item.customerEmail || item.uid || item.id}
-                </p>
-                {item.customerName && item.customerEmail && (
-                  <p className="truncate text-[11px] text-muted">
-                    {item.customerEmail}
+          <div className="divide-y divide-border border-y border-border">
+            {filteredHistory.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-start justify-between gap-4 py-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-foreground">
+                    {item.customerName || item.customerEmail || item.uid || item.id}
                   </p>
-                )}
-                <p className="mt-1.5 font-medium text-foreground">
-                  {formatPlanName(item.planId)}
-                </p>
-                <p className="mt-0.5 text-muted">{formatOrderMeta(item)}</p>
-                <p className="mt-0.5 text-[11px] text-muted">
-                  {formatAdminDate(item.completedAt ?? item.createdAt)}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                {typeof item.amount === "number" && (
-                  <p className="text-sm font-semibold tabular-nums text-foreground">
-                    Rs {item.amount}
+                  {item.customerName && item.customerEmail && (
+                    <p className="truncate text-[11px] text-muted">
+                      {item.customerEmail}
+                    </p>
+                  )}
+                  <p className="mt-1.5 font-medium text-foreground">
+                    {formatPlanName(item.planId)}
                   </p>
-                )}
-                <span
-                  className={`mt-1 inline-block rounded-full px-2.5 py-0.5 font-medium ${statusPillClass(
-                    item.status ?? "completed"
-                  )}`}
-                >
-                  {item.status ?? "completed"}
-                </span>
+                  <p className="mt-0.5 text-muted">{formatOrderMeta(item)}</p>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    {formatAdminDate(item.completedAt ?? item.createdAt)}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  {typeof item.amount === "number" && (
+                    <p className="text-sm font-semibold tabular-nums text-foreground">
+                      Rs {item.amount}
+                    </p>
+                  )}
+                  <span
+                    className={`mt-1 inline-block rounded-full px-2.5 py-0.5 font-medium ${statusPillClass(
+                      item.status ?? "completed"
+                    )}`}
+                  >
+                    {item.status ?? "completed"}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))
+            ))}
+          </div>
         )}
 
         {(page > 0 || hasNext) && (

@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import {
   collection,
   doc,
+  limit,
   onSnapshot,
   query,
   updateDoc,
@@ -82,7 +83,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
     });
 
     const unsubHistory = onSnapshot(
-      query(collection(db, "orderHistory"), where("uid", "==", uid)),
+      query(collection(db, "orderHistory"), where("uid", "==", uid), limit(100)),
       (snap) => {
         setHistory(
           snap.docs
@@ -96,11 +97,14 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                 (a.completedAt?.toMillis?.() ?? a.createdAt?.toMillis?.() ?? 0)
             )
         );
+      },
+      () => {
+        setError("Could not load payment history.");
       }
     );
 
     const unsubTickets = onSnapshot(
-      query(collection(db, "tickets"), where("uid", "==", uid)),
+      query(collection(db, "tickets"), where("uid", "==", uid), limit(100)),
       (snap) => {
         setTickets(
           snap.docs
@@ -111,6 +115,9 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                 (a.lastMessageAt?.toMillis?.() ?? 0)
             )
         );
+      },
+      () => {
+        setError("Could not load support tickets.");
       }
     );
 
@@ -254,9 +261,9 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm lg:col-span-7">
-          <h3 className="text-sm font-semibold text-foreground">
-            Subscription & connection
+        <section className="lg:col-span-7">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+            Subscription &amp; connection
           </h3>
           <dl className="mt-4 grid grid-cols-2 gap-4 text-xs sm:grid-cols-3">
             <div>
@@ -393,16 +400,16 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       </div>
 
       {/* History & Tickets */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-          <h3 className="text-sm font-semibold text-foreground">
+      <div className="grid grid-cols-1 gap-8 border-t border-border pt-8 lg:grid-cols-2">
+        <section>
+          <h3 className="border-b border-border pb-2 text-sm font-semibold text-foreground">
             Payment history ({history.length})
           </h3>
           {history.length === 0 ? (
             <p className="mt-3 text-xs text-muted">No completed orders yet.</p>
           ) : (
             <>
-              <ul className="mt-3 divide-y divide-border">
+              <ul className="divide-y divide-border">
                 {history
                   .slice(historyPage * 5, (historyPage + 1) * 5)
                   .map((item) => (
@@ -445,8 +452,8 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
           )}
         </section>
 
-        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-          <h3 className="text-sm font-semibold text-foreground">
+        <section>
+          <h3 className="border-b border-border pb-2 text-sm font-semibold text-foreground">
             Support tickets ({tickets.length})
           </h3>
           {tickets.length === 0 ? (
@@ -455,7 +462,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
             </p>
           ) : (
             <>
-              <ul className="mt-3 divide-y divide-border">
+              <ul className="divide-y divide-border">
                 {tickets
                   .slice(ticketsPage * 5, (ticketsPage + 1) * 5)
                   .map((t) => (

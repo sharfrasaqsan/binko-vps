@@ -116,17 +116,17 @@ function AdminTicketsContent({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-xs text-danger-text"
+          className="border-l-2 border-danger bg-danger-soft/60 px-4 py-3 text-xs text-danger-text"
         >
           {error}
         </div>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
         <input
           type="search"
           value={search}
@@ -136,7 +136,7 @@ function AdminTicketsContent({
           }}
           placeholder="Search tickets by subject, customer, or email..."
           aria-label="Search tickets"
-          className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs text-foreground placeholder:text-muted focus:border-brand focus:outline-none sm:max-w-sm"
+          className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs text-foreground placeholder:text-muted focus:border-foreground focus:outline-none sm:max-w-sm"
         />
 
         <div className="flex flex-wrap gap-1.5">
@@ -148,10 +148,10 @@ function AdminTicketsContent({
                 setStatusFilter(s.value);
                 setPage(0);
               }}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors motion-reduce:transition-none ${
                 statusFilter === s.value
-                  ? "bg-brand text-white"
-                  : "border border-border bg-surface text-muted hover:text-foreground"
+                  ? "border border-foreground bg-surface-subtle text-foreground"
+                  : "border border-border bg-transparent text-muted hover:text-foreground"
               }`}
             >
               {s.label}
@@ -163,65 +163,67 @@ function AdminTicketsContent({
       {loading ? (
         <ListSkeleton count={4} />
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
-          No tickets found.
-        </div>
+        <p className="py-6 text-sm text-muted">No tickets found.</p>
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="space-y-2.5 lg:col-span-5">
-            {filtered
-              .slice(
-                Math.min(page, Math.max(0, Math.ceil(filtered.length / 10) - 1)) *
-                  10,
-                (Math.min(page, Math.max(0, Math.ceil(filtered.length / 10) - 1)) +
-                  1) *
-                  10
-              )
-              .map((t) => {
-              const active = t.id === selectedId;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setSelectedId(t.id)}
-                  className={`w-full rounded-2xl border p-4 text-left text-xs transition-colors ${
-                    active
-                      ? "border-brand bg-brand-soft/30"
-                      : "border-border bg-surface hover:border-brand/40"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-semibold text-foreground">{t.subject}</p>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${ticketStatusBadgeClass(
-                        t.status
-                      )}`}
-                    >
-                      {formatTicketStatus(t.status)}
-                    </span>
-                  </div>
-                  <p className="mt-1 truncate text-muted">
-                    {t.customerName || t.customerEmail} · {t.category}
-                  </p>
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
-                    <span>{formatAdminDate(t.lastMessageAt)}</span>
-                    <span className="capitalize">
-                      {t.priority} · last: {t.lastMessageBy}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-            <PaginationControls
-              page={Math.min(
-                page,
-                Math.max(0, Math.ceil(filtered.length / 10) - 1)
-              )}
-              totalPages={Math.max(1, Math.ceil(filtered.length / 10))}
-              totalItems={filtered.length}
-              itemLabel="tickets"
-              onPageChange={setPage}
-            />
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-5">
+            <div className="divide-y divide-border border-b border-border">
+              {filtered
+                .slice(
+                  Math.min(page, Math.max(0, Math.ceil(filtered.length / 10) - 1)) *
+                    10,
+                  (Math.min(page, Math.max(0, Math.ceil(filtered.length / 10) - 1)) +
+                    1) *
+                    10
+                )
+                .map((t) => {
+                const active = t.id === selectedId;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSelectedId(t.id)}
+                    className={`w-full border-l-2 px-3 py-3.5 text-left text-xs transition-colors motion-reduce:transition-none ${
+                      active
+                        ? "border-foreground bg-surface-subtle/80"
+                        : "border-transparent hover:bg-surface-subtle/40"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-semibold text-foreground">{t.subject}</p>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${ticketStatusBadgeClass(
+                          t.status
+                        )}`}
+                      >
+                        {formatTicketStatus(t.status)}
+                      </span>
+                    </div>
+                    <p className="mt-1 truncate text-muted">
+                      {t.customerName || t.customerEmail} · {t.category}
+                    </p>
+                    <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
+                      <span>{formatAdminDate(t.lastMessageAt)}</span>
+                      <span className="capitalize">
+                        {t.priority} · last: {t.lastMessageBy}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-3">
+              <PaginationControls
+                page={Math.min(
+                  page,
+                  Math.max(0, Math.ceil(filtered.length / 10) - 1)
+                )}
+                totalPages={Math.max(1, Math.ceil(filtered.length / 10))}
+                totalItems={filtered.length}
+                itemLabel="tickets"
+                onPageChange={setPage}
+              />
+            </div>
           </div>
 
           <div className="lg:col-span-7">
@@ -239,9 +241,9 @@ function AdminTicketsContent({
                         href={`/admin/clients/${encodeURIComponent(
                           selectedTicket.uid
                         )}`}
-                        className="font-medium text-brand-text hover:underline"
+                        className="font-medium text-foreground underline underline-offset-4 hover:opacity-80"
                       >
-                        View client profile →
+                        View client profile
                       </Link>
                     </p>
                   </div>
@@ -256,7 +258,7 @@ function AdminTicketsContent({
                           status: e.target.value as TicketStatus,
                         })
                       }
-                      className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground focus:border-brand focus:outline-none"
+                      className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground focus:border-foreground focus:outline-none"
                     >
                       <option value="open">Open</option>
                       <option value="in_progress">In progress</option>
@@ -273,7 +275,7 @@ function AdminTicketsContent({
                           priority: e.target.value as TicketPriority,
                         })
                       }
-                      className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground focus:border-brand focus:outline-none"
+                      className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground focus:border-foreground focus:outline-none"
                     >
                       <option value="low">Low priority</option>
                       <option value="normal">Normal priority</option>

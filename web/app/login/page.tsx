@@ -234,11 +234,11 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-6">
-      <div className="w-full max-w-sm rounded-3xl border border-border bg-surface p-7 shadow-sm">
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-8">
+      <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-7">
         <div className="mb-6">
           <BinkoLogo showWordmark size="md" />
-          <h1 className="mt-4 text-xl font-semibold tracking-tight text-foreground">
+          <h1 className="mt-5 text-xl font-semibold tracking-tight text-foreground">
             {resetMode ? "Reset password" : "Welcome back"}
           </h1>
           <p className="mt-1 text-sm text-muted">
@@ -251,7 +251,7 @@ export default function LoginPage() {
         {error && (
           <div
             role="alert"
-            className="mb-4 rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger-text"
+            className="mb-4 border-l-2 border-danger bg-danger-soft/60 px-3.5 py-2.5 text-sm text-danger-text"
           >
             {error}
           </div>
@@ -260,7 +260,7 @@ export default function LoginPage() {
         {notice && (
           <div
             role="status"
-            className="mb-4 rounded-xl bg-teal-soft px-3.5 py-2.5 text-sm text-teal-text"
+            className="mb-4 border-l-2 border-teal bg-teal-soft/60 px-3.5 py-2.5 text-sm text-teal-text"
           >
             {notice}
           </div>
@@ -324,7 +324,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting || cooldownLeft > 0}
-            className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
           >
             {cooldownLeft > 0
               ? `Wait ${cooldownLeft}s`

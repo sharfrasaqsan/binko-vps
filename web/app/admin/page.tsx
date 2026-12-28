@@ -80,6 +80,7 @@ function AdminDashboardContent() {
   >({});
   const [bandwidth, setBandwidth] = useState<ServerBandwidthDoc | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
@@ -90,27 +91,40 @@ function AdminDashboardContent() {
       new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
     );
 
-    const unsubOrders = onSnapshot(collection(db, "orders"), (snap) => {
-      setOrders(
-        snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<AdminOrderDoc, "id">) }))
-          .sort(
-            (a, b) =>
-              (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
-          )
-      );
+    const onListenerError = () => {
+      setError("Some dashboard data could not be loaded. Please refresh.");
       setLoading(false);
-    });
+    };
 
-    const unsubClients = onSnapshot(collection(db, "clients"), (snap) => {
-      setNowMs(Date.now());
-      setClients(
-        snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<AdminClientDoc, "id">),
-        }))
-      );
-    });
+    const unsubOrders = onSnapshot(
+      query(collection(db, "orders"), limit(200)),
+      (snap) => {
+        setOrders(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<AdminOrderDoc, "id">) }))
+            .sort(
+              (a, b) =>
+                (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
+            )
+        );
+        setLoading(false);
+      },
+      onListenerError
+    );
+
+    const unsubClients = onSnapshot(
+      query(collection(db, "clients"), limit(500)),
+      (snap) => {
+        setNowMs(Date.now());
+        setClients(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<AdminClientDoc, "id">),
+          }))
+        );
+      },
+      onListenerError
+    );
 
     const unsubTickets = onSnapshot(
       query(
@@ -125,7 +139,8 @@ function AdminDashboardContent() {
             ...(d.data() as Omit<TicketDoc, "id">),
           }))
         );
-      }
+      },
+      onListenerError
     );
 
     const unsubLeads = onSnapshot(
@@ -137,14 +152,16 @@ function AdminDashboardContent() {
             ...(d.data() as Omit<LeadDoc, "id">),
           }))
         );
-      }
+      },
+      onListenerError
     );
 
     const unsubMonthHistory = onSnapshot(
       query(
         collection(db, "orderHistory"),
         where("completedAt", ">=", monthStart),
-        orderBy("completedAt", "desc")
+        orderBy("completedAt", "desc"),
+        limit(500)
       ),
       (snap) => {
         setMonthHistory(
@@ -153,7 +170,8 @@ function AdminDashboardContent() {
             ...(d.data() as Omit<AdminOrderDoc, "id">),
           }))
         );
-      }
+      },
+      onListenerError
     );
 
     const unsubBandwidth = onSnapshot(
@@ -162,16 +180,21 @@ function AdminDashboardContent() {
         setBandwidth(
           snap.exists() ? (snap.data() as ServerBandwidthDoc) : null
         );
-      }
+      },
+      onListenerError
     );
 
-    const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
-      const map: Record<string, { name?: string; phone?: string }> = {};
-      for (const d of snap.docs) {
-        map[d.id] = d.data() as { name?: string; phone?: string };
-      }
-      setUserProfiles(map);
-    });
+    const unsubUsers = onSnapshot(
+      query(collection(db, "users"), limit(500)),
+      (snap) => {
+        const map: Record<string, { name?: string; phone?: string }> = {};
+        for (const d of snap.docs) {
+          map[d.id] = d.data() as { name?: string; phone?: string };
+        }
+        setUserProfiles(map);
+      },
+      onListenerError
+    );
 
     return () => {
       unsubOrders();
@@ -233,69 +256,75 @@ function AdminDashboardContent() {
       : "healthy";
 
   return (
-    <div className="space-y-6">
-      {/* KPI Overview */}
-      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+    <div className="space-y-8">
+      {error && (
+        <div
+          role="alert"
+          className="border-l-2 border-danger bg-danger-soft/60 px-4 py-3 text-xs text-danger-text"
+        >
+          {error}
+        </div>
+      )}
+      {/* KPI Strip */}
+      <section className="grid grid-cols-2 divide-y divide-border border-y border-border lg:grid-cols-5 lg:divide-x lg:divide-y-0">
         <Link
           href="/admin/orders"
-          className="rounded-2xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-brand/50"
+          className="px-4 py-4 transition-colors hover:bg-surface-subtle/60 first:pl-0 motion-reduce:transition-none"
         >
           <p className="text-xs font-medium text-muted">Pending orders</p>
-          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+          <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
             {loading ? "—" : pendingOrders.length}
           </p>
-          <p className="mt-1 text-[11px] text-brand-text">
+          <p className="mt-1 text-[11px] text-muted">
             {attentionOrders.length > 0
               ? `${attentionOrders.length} in progress / failed`
-              : "Review & approve →"}
+              : "Review & approve"}
           </p>
         </Link>
 
         <Link
           href="/admin/clients"
-          className="rounded-2xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-brand/50"
+          className="px-4 py-4 transition-colors hover:bg-surface-subtle/60 motion-reduce:transition-none"
         >
           <p className="text-xs font-medium text-muted">Clients</p>
-          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+          <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
             {clients.length}
           </p>
           <p className="mt-1 text-[11px] text-teal-text">
-            {activeClientsCount} active · view usage →
+            {activeClientsCount} active
           </p>
         </Link>
 
         <Link
           href="/admin/tickets"
-          className="rounded-2xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-brand/50"
+          className="px-4 py-4 transition-colors hover:bg-surface-subtle/60 motion-reduce:transition-none"
         >
           <p className="text-xs font-medium text-muted">Open tickets</p>
-          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+          <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
             {openTickets.length}
           </p>
           <p className="mt-1 text-[11px] text-muted">
-            {tickets.length} recent total →
+            {tickets.length} recent total
           </p>
         </Link>
 
         <Link
           href="/admin/leads"
-          className="rounded-2xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-brand/50"
+          className="px-4 py-4 transition-colors hover:bg-surface-subtle/60 motion-reduce:transition-none"
         >
           <p className="text-xs font-medium text-muted">Active leads</p>
-          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+          <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
             {activeLeads.length}
           </p>
-          <p className="mt-1 text-[11px] text-muted">
-            Manage pipeline →
-          </p>
+          <p className="mt-1 text-[11px] text-muted">Pipeline</p>
         </Link>
 
         <Link
           href="/admin/orders"
-          className="col-span-2 rounded-2xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-brand/50 lg:col-span-1"
+          className="col-span-2 px-4 py-4 transition-colors hover:bg-surface-subtle/60 lg:col-span-1 lg:pr-0 motion-reduce:transition-none"
         >
           <p className="text-xs font-medium text-muted">Monthly revenue</p>
-          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+          <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
             Rs {monthlyRevenue.toLocaleString()}
           </p>
           <p className="mt-1 text-[11px] text-teal-text">
@@ -305,9 +334,9 @@ function AdminDashboardContent() {
       </section>
 
       {/* Server Bandwidth & Expiring Soon */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         {/* Server Bandwidth Meter */}
-        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+        <section className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-foreground">
@@ -330,9 +359,9 @@ function AdminDashboardContent() {
             </span>
           </div>
 
-          <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-surface-subtle">
+          <div className="h-2 overflow-hidden rounded-full bg-surface-subtle">
             <div
-              className={`h-full rounded-full transition-all ${
+              className={`h-full rounded-full transition-all motion-reduce:transition-none ${
                 bandwidthTone === "danger"
                   ? "bg-danger"
                   : bandwidthTone === "warning"
@@ -344,15 +373,15 @@ function AdminDashboardContent() {
           </div>
 
           {bandwidthTone === "danger" ? (
-            <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-xs font-medium text-danger-text">
+            <p className="border-l-2 border-danger bg-danger-soft/60 px-3 py-2 text-xs font-medium text-danger-text">
               Warning: Monthly server traffic has reached {bandwidthPct}% (90%+ threshold).
             </p>
           ) : bandwidthTone === "warning" ? (
-            <p className="mt-3 rounded-xl bg-amber-soft px-3 py-2 text-xs font-medium text-amber-text">
+            <p className="border-l-2 border-amber bg-amber-soft/60 px-3 py-2 text-xs font-medium text-amber-text">
               Notice: Monthly server traffic has reached {bandwidthPct}% (70%+ threshold).
             </p>
           ) : (
-            <p className="mt-3 text-[11px] text-muted">
+            <p className="text-[11px] text-muted">
               {bandwidth?.updatedAt
                 ? `Last updated ${formatAdminDate(bandwidth.updatedAt)}`
                 : "Awaiting next 10-minute sync update from VPS."}
@@ -361,36 +390,36 @@ function AdminDashboardContent() {
         </section>
 
         {/* Expiring Soon (Next 5 Days) */}
-        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
             <h2 className="text-sm font-semibold text-foreground">
               Expiring soon (next 5 days)
             </h2>
             <Link
               href="/admin/clients"
-              className="text-xs font-medium text-brand-text hover:underline"
+              className="text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground"
             >
-              All clients →
+              All clients
             </Link>
           </div>
 
           {expiringSoon.length === 0 ? (
-            <p className="mt-3 text-xs text-muted">
+            <p className="text-xs text-muted">
               No clients expiring in the next 5 days.
             </p>
           ) : (
-            <ul className="mt-3 divide-y divide-border">
+            <ul className="divide-y divide-border">
               {expiringSoon.slice(0, 6).map((client) => {
                 const phoneDigits = findClientPhone(client, userProfiles, leads);
                 return (
                   <li
                     key={client.id}
-                    className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0"
+                    className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
                   >
                     <div className="min-w-0">
                       <Link
                         href={`/admin/clients/${encodeURIComponent(client.id)}`}
-                        className="block truncate text-sm font-medium text-foreground hover:text-brand-text"
+                        className="block truncate text-sm font-medium text-foreground hover:underline"
                       >
                         {client.name || client.xuiName || client.id}
                       </Link>
@@ -404,16 +433,16 @@ function AdminDashboardContent() {
                         href={buildExpiryWhatsAppUrl(phoneDigits, client)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="shrink-0 rounded-xl bg-teal-soft px-3 py-1.5 text-xs font-semibold text-teal-text transition-opacity hover:opacity-90"
+                        className="shrink-0 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle motion-reduce:transition-none"
                       >
                         WhatsApp
                       </a>
                     ) : (
                       <Link
                         href={`/admin/clients/${encodeURIComponent(client.id)}`}
-                        className="shrink-0 rounded-xl border border-border px-2.5 py-1.5 text-[11px] font-medium text-muted hover:text-foreground"
+                        className="shrink-0 text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground"
                       >
-                        Add phone →
+                        Add phone
                       </Link>
                     )}
                   </li>
@@ -425,29 +454,29 @@ function AdminDashboardContent() {
       </div>
 
       {/* Main Queues */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-8 border-t border-border pt-8 lg:grid-cols-2">
         {/* Pending Orders Preview */}
-        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
             <h2 className="text-sm font-semibold text-foreground">
               Pending orders
             </h2>
             <Link
               href="/admin/orders"
-              className="text-xs font-medium text-brand-text hover:underline"
+              className="text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground"
             >
-              Open orders →
+              Open orders
             </Link>
           </div>
 
           {pendingOrders.length === 0 ? (
-            <p className="mt-3 text-xs text-muted">No pending orders.</p>
+            <p className="text-xs text-muted">No pending orders.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-border">
+            <ul className="divide-y divide-border">
               {pendingOrders.slice(0, 5).map((order) => (
                 <li
                   key={order.id}
-                  className="flex items-start justify-between gap-3 py-3 first:pt-1 last:pb-0"
+                  className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-foreground">
@@ -479,32 +508,32 @@ function AdminDashboardContent() {
         </section>
 
         {/* Open Tickets Preview */}
-        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
             <h2 className="text-sm font-semibold text-foreground">
               Open support tickets
             </h2>
             <Link
               href="/admin/tickets"
-              className="text-xs font-medium text-brand-text hover:underline"
+              className="text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground"
             >
-              Open inbox →
+              Open inbox
             </Link>
           </div>
 
           {openTickets.length === 0 ? (
-            <p className="mt-3 text-xs text-muted">No open tickets.</p>
+            <p className="text-xs text-muted">No open tickets.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-border">
+            <ul className="divide-y divide-border">
               {openTickets.slice(0, 5).map((ticket) => (
                 <li
                   key={ticket.id}
-                  className="flex items-start justify-between gap-3 py-3 first:pt-1 last:pb-0"
+                  className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
                 >
                   <div className="min-w-0">
                     <Link
                       href={`/admin/tickets?id=${encodeURIComponent(ticket.id)}`}
-                      className="block truncate text-sm font-medium text-foreground hover:text-brand-text"
+                      className="block truncate text-sm font-medium text-foreground hover:underline"
                     >
                       {ticket.subject}
                     </Link>
@@ -520,7 +549,7 @@ function AdminDashboardContent() {
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                       ticket.priority === "high"
                         ? "bg-danger-soft text-danger-text"
-                        : "bg-brand-soft text-brand-text"
+                        : "bg-surface-subtle text-foreground"
                     }`}
                   >
                     {ticket.status === "in_progress" ? "In progress" : "Open"}
@@ -533,47 +562,45 @@ function AdminDashboardContent() {
       </div>
 
       {/* Recent Leads */}
-      <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+      <section className="space-y-3 border-t border-border pt-8">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-foreground">
             Recent leads
           </h2>
           <Link
             href="/admin/leads"
-            className="text-xs font-medium text-brand-text hover:underline"
+            className="text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground"
           >
-            Manage leads →
+            Manage leads
           </Link>
         </div>
 
         {leads.length === 0 ? (
-          <p className="mt-3 text-xs text-muted">
+          <p className="text-xs text-muted">
             No leads recorded yet. Add prospects in the Leads tab.
           </p>
         ) : (
-          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="divide-y divide-border border-t border-border">
             {leads.slice(0, 6).map((lead) => (
-              <div
+              <li
                 key={lead.id}
-                className="rounded-xl border border-border bg-surface-subtle p-3 text-xs"
+                className="flex items-center justify-between gap-4 py-2.5 text-xs"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
                   <p className="truncate font-semibold text-foreground">
                     {lead.name}
                   </p>
-                  <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium capitalize text-muted">
-                    {lead.status}
-                  </span>
-                </div>
-                <p className="mt-1 truncate text-muted">{lead.contact}</p>
-                {lead.source && (
-                  <p className="mt-0.5 truncate text-[11px] text-muted">
-                    Source: {lead.source}
+                  <p className="truncate text-muted">
+                    {lead.contact}
+                    {lead.source ? ` · ${lead.source}` : ""}
                   </p>
-                )}
-              </div>
+                </div>
+                <span className="shrink-0 rounded-full bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium capitalize text-muted">
+                  {lead.status}
+                </span>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </section>
     </div>

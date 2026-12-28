@@ -68,7 +68,7 @@ export function MyConnectionCard({
           <button
             type="button"
             onClick={() => setShowQr((prev) => !prev)}
-            className="rounded-lg bg-brand px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-brand-hover"
+            className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface motion-reduce:transition-none"
           >
             {showQr ? "Hide QR" : "Show QR"}
           </button>

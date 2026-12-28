@@ -27,6 +27,9 @@ const BANK_DETAILS = {
 interface PaymentAndUploadProps {
   user: User;
   selectedPlan: PlanDoc | null;
+  selectedInboundId?: number | null;
+  selectedInboundName?: string | null;
+  hasInbounds?: boolean;
   paymentReference: string;
   months: 1 | 2 | 3;
   devices: 1 | 2;
@@ -37,6 +40,9 @@ interface PaymentAndUploadProps {
 export function PaymentAndUpload({
   user,
   selectedPlan,
+  selectedInboundId = null,
+  selectedInboundName = null,
+  hasInbounds = false,
   paymentReference,
   months,
   devices,
@@ -180,6 +186,9 @@ export function PaymentAndUpload({
         status: "pending",
         createdAt: serverTimestamp(),
         ...(targetClientId ? { targetClientId } : {}),
+        ...(typeof selectedInboundId === "number" && selectedInboundId > 0
+          ? { inboundId: selectedInboundId }
+          : {}),
       });
 
       setFile(null);
@@ -197,13 +206,16 @@ export function PaymentAndUpload({
     }
   }
 
+  const payStep = hasInbounds ? "05" : "04";
+  const uploadStep = hasInbounds ? "06" : "05";
+
   return (
-    <div className="space-y-4">
-      {/* Step 4: Pay */}
-      <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-        <div className="flex items-center gap-2">
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">
-            4
+    <aside className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6 lg:sticky lg:top-6">
+      {/* Summary & Bank Transfer */}
+      <div>
+        <div className="flex items-baseline gap-2.5">
+          <span className="text-xs font-semibold tabular-nums text-muted">
+            {payStep}
           </span>
           <h2 className="text-sm font-semibold text-foreground">
             Pay by bank transfer
@@ -211,7 +223,15 @@ export function PaymentAndUpload({
         </div>
 
         {selectedPlan && (
-          <div className="mt-4 rounded-xl bg-surface-subtle p-3.5 text-sm">
+          <div className="mt-4 space-y-2 border-b border-border pb-4 text-sm">
+            {selectedInboundName && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted">Server</span>
+                <span className="font-medium text-foreground">
+                  {selectedInboundName}
+                </span>
+              </div>
+            )}
             <div className="flex items-start justify-between gap-3">
               <span className="text-muted">Plan</span>
               <div className="text-right">
@@ -226,9 +246,9 @@ export function PaymentAndUpload({
                 )}
               </div>
             </div>
-            <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
+            <div className="flex items-baseline justify-between pt-1">
               <span className="text-muted">Total to transfer</span>
-              <span className="text-base font-bold tabular-nums text-foreground">
+              <span className="text-xl font-bold tabular-nums text-foreground">
                 {typeof selectedPrice === "number"
                   ? `Rs ${selectedPrice}`
                   : "—"}
@@ -238,7 +258,7 @@ export function PaymentAndUpload({
         )}
 
         {/* Payment Reference Code */}
-        <div className="mt-4 rounded-xl border border-brand/30 bg-brand-soft/30 p-3.5">
+        <div className="mt-4 border-b border-border pb-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[11px] font-medium uppercase tracking-wider text-muted">
@@ -252,7 +272,7 @@ export function PaymentAndUpload({
               type="button"
               disabled={!paymentReference}
               onClick={handleCopyReference}
-              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-subtle disabled:opacity-50"
+              className="rounded-lg border border-border bg-surface-subtle px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface disabled:opacity-50 motion-reduce:transition-none"
             >
               {copiedRef ? "Copied" : "Copy"}
             </button>
@@ -265,7 +285,7 @@ export function PaymentAndUpload({
         </div>
 
         {hasBankDetails ? (
-          <dl className="mt-4 space-y-2 text-sm">
+          <dl className="mt-4 space-y-2 border-b border-border pb-4 text-sm">
             {BANK_DETAILS.bankName && (
               <div className="flex justify-between gap-4">
                 <dt className="text-muted">Bank</dt>
@@ -309,18 +329,18 @@ export function PaymentAndUpload({
             )}
           </dl>
         ) : (
-          <p className="mt-3 text-xs text-amber-text">
+          <p className="mt-4 border-b border-border pb-4 text-xs text-amber-text">
             Bank details are not configured yet.
           </p>
         )}
-      </section>
+      </div>
 
-      {/* Step 5: Upload */}
+      {/* Upload */}
       {user.emailVerified && (
-        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-          <div className="flex items-center gap-2">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">
-              5
+        <div className="mt-4">
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-xs font-semibold tabular-nums text-muted">
+              {uploadStep}
             </span>
             <h2 className="text-sm font-semibold text-foreground">
               Upload payment slip
@@ -333,7 +353,7 @@ export function PaymentAndUpload({
           {submitError && (
             <div
               role="alert"
-              className="mt-3 rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger-text"
+              className="mt-3 border-l-2 border-danger bg-danger-soft/60 px-3.5 py-2.5 text-sm text-danger-text"
             >
               {submitError}
             </div>
@@ -342,7 +362,7 @@ export function PaymentAndUpload({
           {submitSuccess && (
             <div
               role="status"
-              className="mt-3 rounded-xl bg-teal-soft px-3.5 py-2.5 text-sm text-teal-text"
+              className="mt-3 border-l-2 border-teal bg-teal-soft/60 px-3.5 py-2.5 text-sm text-teal-text"
             >
               {submitSuccess}
             </div>
@@ -361,7 +381,7 @@ export function PaymentAndUpload({
               className="block w-full text-xs text-muted file:mr-3 file:rounded-xl file:border file:border-border file:bg-surface-subtle file:px-3.5 file:py-2 file:text-xs file:font-medium file:text-foreground hover:file:bg-surface"
             />
 
-            <p className="rounded-xl border border-amber/30 bg-amber-soft px-3.5 py-2.5 text-xs text-amber-text">
+            <p className="border-l-2 border-amber bg-amber-soft/60 px-3.5 py-2.5 text-xs text-amber-text">
               <strong className="font-semibold">Non-refundable:</strong>{" "}
               Please verify your plan, duration, and transfer amount before
               submitting. Payments are non-refundable once an order is approved.
@@ -370,15 +390,15 @@ export function PaymentAndUpload({
             <button
               type="submit"
               disabled={submitting || !selectedPlan}
-              className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
             >
               {submitting
                 ? "Uploading & submitting..."
                 : "Upload slip & submit order"}
             </button>
           </form>
-        </section>
+        </div>
       )}
-    </div>
+    </aside>
   );
 }

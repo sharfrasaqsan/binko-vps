@@ -117,7 +117,7 @@ export function IspPackagesReference() {
     ISP_GROUPS.find((g) => g.key === activeIsp) ?? ISP_GROUPS[0];
 
   return (
-    <section className="rounded-2xl border border-amber/35 bg-surface p-5 shadow-sm">
+    <section className="space-y-4 border-t border-border pt-6">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <span className="inline-block rounded-full bg-amber-soft px-2.5 py-0.5 text-[11px] font-semibold text-amber-text">
@@ -127,19 +127,17 @@ export function IspPackagesReference() {
             Compatible ISP packages (reference)
           </h2>
           <p className="mt-0.5 text-xs text-muted">
-            Make sure you activate one of these base ISP add-ons on your SIM or
-            router. P2P / Torrent is restricted.
+            Activate one of these base ISP add-ons on your SIM or router. P2P /
+            Torrent is restricted.
           </p>
         </div>
-        <span className="rounded-full bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium text-muted">
-          SG Server
-        </span>
+        <span className="text-xs font-medium text-muted">SG Server</span>
       </div>
 
       <div
         role="tablist"
         aria-label="ISP package reference"
-        className="mt-4 flex flex-wrap gap-1.5"
+        className="flex flex-wrap gap-4 border-b border-border"
       >
         {ISP_GROUPS.map((group) => {
           const active = group.key === activeIsp;
@@ -150,10 +148,10 @@ export function IspPackagesReference() {
               role="tab"
               aria-selected={active}
               onClick={() => setActiveIsp(group.key)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`-mb-px border-b-2 pb-2 text-xs font-medium transition-colors motion-reduce:transition-none ${
                 active
-                  ? "bg-brand text-white"
-                  : "border border-border bg-surface-subtle text-muted hover:text-foreground"
+                  ? "border-foreground text-foreground"
+                  : "border-transparent text-muted hover:text-foreground"
               }`}
             >
               {group.label}
@@ -162,33 +160,24 @@ export function IspPackagesReference() {
         })}
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="divide-y divide-border">
         {currentGroup.packages.map((pkg) => (
-          <div
+          <li
             key={pkg.name}
-            className="rounded-xl border border-border bg-surface-subtle p-3.5 text-xs"
+            className="flex flex-col gap-1 py-3 text-xs sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
           >
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
               <p className="font-semibold text-foreground">{pkg.name}</p>
               {pkg.tag && (
-                <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-medium text-brand-text">
+                <span className="rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-muted">
                   {pkg.tag}
                 </span>
               )}
             </div>
-            <ul className="mt-2 space-y-1 text-muted">
-              {pkg.notes.map((note) => (
-                <li key={note} className="flex items-start gap-1.5">
-                  <span className="text-teal-text" aria-hidden="true">
-                    •
-                  </span>
-                  <span>{note}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+            <p className="text-muted sm:text-right">{pkg.notes.join(" · ")}</p>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   );
 }

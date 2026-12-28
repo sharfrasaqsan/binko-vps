@@ -69,12 +69,12 @@ export default function FaqPage() {
       userEmail={user.email}
       onLogout={handleLogout}
     >
-      <div className="space-y-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="max-w-3xl space-y-8">
+        <div className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div
             role="tablist"
             aria-label="FAQ language"
-            className="inline-flex self-start rounded-xl border border-border bg-surface p-1 shadow-sm"
+            className="flex gap-5"
           >
             {LANG_KEYS.map((key) => {
               const active = lang === key;
@@ -88,10 +88,10 @@ export default function FaqPage() {
                     setLang(key);
                     setOpenKey(null);
                   }}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`-mb-4 border-b-2 pb-4 text-xs font-medium transition-colors motion-reduce:transition-none ${
                     active
-                      ? "bg-brand text-white"
-                      : "text-muted hover:text-foreground"
+                      ? "border-foreground text-foreground"
+                      : "border-transparent text-muted hover:text-foreground"
                   }`}
                 >
                   {FAQ_CONTENT[key].label}
@@ -106,36 +106,31 @@ export default function FaqPage() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder={content.searchPlaceholder}
             aria-label={content.searchPlaceholder}
-            className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs text-foreground placeholder:text-muted focus:border-brand focus:outline-none sm:max-w-xs"
+            className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs text-foreground placeholder:text-muted focus:border-foreground focus:outline-none sm:max-w-xs"
           />
         </div>
 
         {filteredCategories.length === 0 ? (
-          <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
-            {content.emptyText}
-          </div>
+          <div className="py-8 text-sm text-muted">{content.emptyText}</div>
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-8">
             {filteredCategories.map((cat) => (
-              <section
-                key={cat.key}
-                className="rounded-2xl border border-border bg-surface p-5 shadow-sm"
-              >
-                <h2 className="text-sm font-semibold text-foreground">
+              <section key={cat.key}>
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
                   {cat.title}
                 </h2>
 
-                <div className="mt-3 divide-y divide-border">
+                <div className="mt-3 divide-y divide-border border-t border-border">
                   {cat.items.map((item, idx) => {
                     const id = `${cat.key}-${idx}`;
                     const isOpen = openKey === id;
                     return (
-                      <div key={id} className="py-2.5 first:pt-1 last:pb-0">
+                      <div key={id} className="py-3.5">
                         <button
                           type="button"
                           aria-expanded={isOpen}
                           onClick={() => setOpenKey(isOpen ? null : id)}
-                          className="flex w-full items-center justify-between gap-3 py-1 text-left text-xs font-semibold text-foreground hover:text-brand-text"
+                          className="flex w-full items-center justify-between gap-4 text-left text-sm font-medium text-foreground transition-colors hover:text-muted motion-reduce:transition-none"
                         >
                           <span>{item.q}</span>
                           <span
@@ -146,7 +141,7 @@ export default function FaqPage() {
                           </span>
                         </button>
                         {isOpen && (
-                          <p className="mt-2 text-xs leading-relaxed text-muted">
+                          <p className="mt-2.5 text-xs leading-relaxed text-muted">
                             {item.a}
                           </p>
                         )}

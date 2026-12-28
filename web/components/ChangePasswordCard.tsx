@@ -94,14 +94,11 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
   }
 
   return (
-    <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+    <div>
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-foreground">
-            Account security
-          </h2>
-          <p className="truncate text-xs text-muted">{user.email}</p>
-        </div>
+        <p className="text-xs text-muted">
+          Update the password used to sign in with email.
+        </p>
         <button
           type="button"
           onClick={() => {
@@ -109,7 +106,7 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
             setError(null);
             setSuccess(null);
           }}
-          className="shrink-0 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle"
+          className="shrink-0 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle motion-reduce:transition-none"
         >
           {open ? "Close" : "Change password"}
         </button>
@@ -118,7 +115,7 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
       {success && (
         <div
           role="status"
-          className="mt-4 rounded-xl bg-teal-soft px-3.5 py-2.5 text-sm text-teal-text"
+          className="mt-4 border-l-2 border-teal bg-teal-soft/60 px-3.5 py-2.5 text-sm text-teal-text"
         >
           {success}
         </div>
@@ -129,7 +126,7 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
           {error && (
             <div
               role="alert"
-              className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger-text"
+              className="border-l-2 border-danger bg-danger-soft/60 px-3.5 py-2.5 text-sm text-danger-text"
             >
               {error}
             </div>
@@ -193,7 +190,7 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-xl border border-border bg-surface-subtle px-4 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
           >
             {submitting
               ? "Updating..."
@@ -203,6 +200,6 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
           </button>
         </form>
       )}
-    </section>
+    </div>
   );
 }

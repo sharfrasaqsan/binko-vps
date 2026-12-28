@@ -7,6 +7,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -139,8 +140,12 @@ function AdminLeadsContent() {
   useEffect(() => {
     const db = getFirebaseDb();
 
+    const onSecondaryError = () => {
+      setError("Some pipeline data could not be loaded.");
+    };
+
     const unsubLeads = onSnapshot(
-      query(collection(db, "leads"), orderBy("updatedAt", "desc")),
+      query(collection(db, "leads"), orderBy("updatedAt", "desc"), limit(200)),
       (snap) => {
         setError(null);
         setNowMs(Date.now());
@@ -158,38 +163,54 @@ function AdminLeadsContent() {
       }
     );
 
-    const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
-      setNowMs(Date.now());
-      setUsers(
-        snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<UserProfileDoc, "id">),
-        }))
-      );
-    });
+    const unsubUsers = onSnapshot(
+      query(collection(db, "users"), limit(500)),
+      (snap) => {
+        setNowMs(Date.now());
+        setUsers(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<UserProfileDoc, "id">),
+          }))
+        );
+      },
+      onSecondaryError
+    );
 
-    const unsubClients = onSnapshot(collection(db, "clients"), (snap) => {
-      setNowMs(Date.now());
-      setClients(
-        snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<AdminClientDoc, "id">),
-        }))
-      );
-    });
+    const unsubClients = onSnapshot(
+      query(collection(db, "clients"), limit(500)),
+      (snap) => {
+        setNowMs(Date.now());
+        setClients(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<AdminClientDoc, "id">),
+          }))
+        );
+      },
+      onSecondaryError
+    );
 
-    const unsubOrders = onSnapshot(collection(db, "orders"), (snap) => {
-      setNowMs(Date.now());
-      setOrders(
-        snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<AdminOrderDoc, "id">),
-        }))
-      );
-    });
+    const unsubOrders = onSnapshot(
+      query(collection(db, "orders"), limit(200)),
+      (snap) => {
+        setNowMs(Date.now());
+        setOrders(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<AdminOrderDoc, "id">),
+          }))
+        );
+      },
+      onSecondaryError
+    );
 
     const unsubHistory = onSnapshot(
-      query(collection(db, "orderHistory"), orderBy("completedAt", "desc")),
+      query(
+        collection(db, "orderHistory"),
+        orderBy("completedAt", "desc"),
+        limit(200)
+      ),
       (snap) => {
         setHistory(
           snap.docs.map((d) => ({
@@ -197,7 +218,8 @@ function AdminLeadsContent() {
             ...(d.data() as Omit<AdminOrderDoc, "id">),
           }))
         );
-      }
+      },
+      onSecondaryError
     );
 
     return () => {
@@ -567,14 +589,14 @@ function AdminLeadsContent() {
           <div
             role="group"
             aria-label="Leads view mode"
-            className="inline-flex rounded-xl border border-border bg-surface p-1 text-xs"
+            className="inline-flex rounded-xl border border-border bg-surface-subtle p-1 text-xs"
           >
             <button
               type="button"
               onClick={() => setViewMode("kanban")}
-              className={`rounded-lg px-3 py-1.5 font-medium transition-colors ${
+              className={`rounded-lg px-3 py-1.5 font-medium transition-colors motion-reduce:transition-none ${
                 viewMode === "kanban"
-                  ? "bg-brand text-white"
+                  ? "bg-surface text-foreground shadow-sm"
                   : "text-muted hover:text-foreground"
               }`}
             >
@@ -583,9 +605,9 @@ function AdminLeadsContent() {
             <button
               type="button"
               onClick={() => setViewMode("table")}
-              className={`rounded-lg px-3 py-1.5 font-medium transition-colors ${
+              className={`rounded-lg px-3 py-1.5 font-medium transition-colors motion-reduce:transition-none ${
                 viewMode === "table"
-                  ? "bg-brand text-white"
+                  ? "bg-surface text-foreground shadow-sm"
                   : "text-muted hover:text-foreground"
               }`}
             >
@@ -599,7 +621,7 @@ function AdminLeadsContent() {
               if (showForm) resetForm();
               else setShowForm(true);
             }}
-            className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
+            className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover motion-reduce:transition-none"
           >
             {showForm ? "Cancel" : "+ Add lead"}
           </button>
@@ -615,10 +637,10 @@ function AdminLeadsContent() {
               setFilterStage("all");
               setTablePage(0);
             }}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors motion-reduce:transition-none ${
               filterStage === "all"
-                ? "bg-brand text-white"
-                : "border border-border bg-surface text-muted hover:text-foreground"
+                ? "border border-foreground bg-surface-subtle text-foreground"
+                : "border border-border bg-transparent text-muted hover:text-foreground"
             }`}
           >
             All ({baseFiltered.length})
@@ -635,10 +657,10 @@ function AdminLeadsContent() {
                   setFilterStage(s.value);
                   setTablePage(0);
                 }}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors motion-reduce:transition-none ${
                   filterStage === s.value
-                    ? "bg-brand text-white"
-                    : "border border-border bg-surface text-muted hover:text-foreground"
+                    ? "border border-foreground bg-surface-subtle text-foreground"
+                    : "border border-border bg-transparent text-muted hover:text-foreground"
                 }`}
               >
                 {s.label} ({count})

@@ -1,5 +1,13 @@
 import type { Timestamp } from "firebase/firestore";
 
+export interface InboundDoc {
+  id: number;
+  name: string;
+  enable: boolean;
+  protocol?: string;
+  port?: number;
+}
+
 export interface PlanDoc {
   id: string;
   gb: number;
@@ -19,6 +27,7 @@ export interface OrderDoc {
   id?: string;
   uid?: string;
   targetClientId?: string;
+  inboundId?: number;
   planId?: string;
   months?: number;
   devices?: number;

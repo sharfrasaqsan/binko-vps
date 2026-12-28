@@ -200,6 +200,37 @@ export async function sendTelegramMessage(
   }
 }
 
+export function buildNewXuiName({ email, uid, orderId, targetClientId }) {
+  const rawLocal =
+    typeof email === "string" && email.includes("@") ? email.split("@")[0] : "";
+  const cleaned = rawLocal
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, "")
+    .slice(0, 24);
+  if (cleaned) {
+    return `${cleaned}-${uid.slice(0, 4)}`;
+  }
+  return orderId === uid && !targetClientId
+    ? `b-${uid.slice(0, 10)}`
+    : `b-${uid.slice(0, 8)}-${orderId.slice(0, 6)}`;
+}
+
+async function resolveUserEmail(auth, uid, orderData) {
+  if (typeof orderData?.customerEmail === "string" && orderData.customerEmail.includes("@")) {
+    return orderData.customerEmail.trim();
+  }
+  if (!auth || typeof auth.getUser !== "function") return null;
+  try {
+    const userRecord = await auth.getUser(uid);
+    if (typeof userRecord?.email === "string" && userRecord.email.includes("@")) {
+      return userRecord.email.trim();
+    }
+  } catch {
+    // ignore Auth lookup failure
+  }
+  return null;
+}
+
 async function notifyOrderFailed({
   notifyFailure,
   auth,
@@ -414,11 +445,16 @@ export async function processApprovedOrders({
           ? clientData.devices
           : devices;
 
-      const targetXuiName =
-        existingXuiName ||
-        (orderId === uid && !targetClientId
-          ? `b-${uid.slice(0, 10)}`
-          : `b-${uid.slice(0, 8)}-${orderId.slice(0, 6)}`);
+      let targetXuiName = existingXuiName;
+      if (!targetXuiName) {
+        const email = await resolveUserEmail(auth, uid, orderData);
+        targetXuiName = buildNewXuiName({
+          email,
+          uid,
+          orderId,
+          targetClientId,
+        });
+      }
 
       let isEarlyUsedUp = false;
       if (isEarlySamePlanRenewal && quotaBytes > 0) {
@@ -453,12 +489,23 @@ export async function processApprovedOrders({
           ? Math.floor((now - periodStart) / MONTH_MS)
           : 0;
 
+      const orderInboundId =
+        Number.isInteger(orderData.inboundId) && orderData.inboundId > 0
+          ? orderData.inboundId
+          : null;
+      const clientInboundId =
+        Number.isInteger(clientData?.inboundId) && clientData.inboundId > 0
+          ? clientData.inboundId
+          : null;
+      const effectiveInboundId = clientInboundId ?? orderInboundId ?? inboundId;
+
       if (dryRun) {
         log.log(
           `[dry-run] orders/${uid}:`,
           JSON.stringify({
             action: existingXuiName ? "renew_or_apply" : "create_or_update",
             xuiName: targetXuiName,
+            inboundId: effectiveInboundId,
             planId,
             months,
             devices: effectiveDevices,
@@ -489,7 +536,7 @@ export async function processApprovedOrders({
       const existingRemote = await xui.getClient(targetXuiName);
 
       if (!existingRemote) {
-        const inbound = await xui.getInbound(inboundId);
+        const inbound = await xui.getInbound(effectiveInboundId);
         const template = extractTemplateSettings(inbound);
         await xui.addClient(
           {
@@ -502,7 +549,7 @@ export async function processApprovedOrders({
             tgId: 0,
             enable: true,
           },
-          [inboundId]
+          [effectiveInboundId]
         );
       } else {
         await xui.updateClient(targetXuiName, {
@@ -532,6 +579,7 @@ export async function processApprovedOrders({
       const clientUpdate = {
         uid,
         xuiName: targetXuiName,
+        inboundId: effectiveInboundId,
         planId,
         devices: effectiveDevices,
         paidUntil: newPaidUntil,
@@ -681,7 +729,7 @@ async function main() {
   const baseUrl = requireEnv("XUI_BASE_URL");
   const basePath = process.env.XUI_BASE_PATH ?? "";
   const token = requireEnv("XUI_TOKEN");
-  const inboundIdRaw = requireEnv("XUI_INBOUND_ID");
+  const inboundIdRaw = process.env.XUI_INBOUND_ID?.trim() || "1";
   const inboundId = Number(inboundIdRaw);
   if (!Number.isInteger(inboundId) || inboundId <= 0) {
     throw new Error(`Invalid XUI_INBOUND_ID: ${inboundIdRaw}`);

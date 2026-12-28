@@ -35,6 +35,15 @@ rules_version = '2';
 // Document ID: {planId}
 // Access: Read-only by any authenticated user; all writes denied (managed by owner/admin)
 //
+// Collection: inbounds
+// Document ID: {inboundId} (numeric inbound ID as a string, e.g. '1', '2')
+// Fields (written by Admin SDK):
+//   - id: int
+//   - name: string
+//   - enable: bool
+//   - updatedAt: timestamp
+// Access: Read-only by any authenticated user; all writes denied (managed by backend/Admin SDK)
+//
 // Collection: orders
 // Document ID: {orderId} (multiple orders per user)
 // Fields:
@@ -47,6 +56,7 @@ rules_version = '2';
 //   - status: string (required, 'pending' on client create; admin may transition 'pending' -> 'approved' | 'rejected')
 //   - createdAt: timestamp (required, == request.time on create)
 //   - targetClientId: string (optional, 1..128 chars, no '/', must exist in clients/{targetClientId} owned by uid; present for renewals)
+//   - inboundId: int (optional, >= 1, must exist in inbounds/{string(inboundId)} with enable == true)
 // Access:
 //   - read: owner (resource.data.uid == request.auth.uid) or admin
 //   - create: authenticated user with verified email and valid order payload
@@ -101,7 +111,7 @@ rules_version = '2';
 //   - createdAt: timestamp (required, == request.time)
 // Access:
 //   - read: admin or ticket owner
-//   - create: admin (senderRole == 'admin') or ticket owner (senderRole == 'client')
+//   - create: admin (senderRole == 'admin') or verified ticket owner (senderRole == 'client')
 //   - update, delete: denied
 //
 // ===============================================================
@@ -171,10 +181,19 @@ service cloud.firestore {
                 get(/databases/$(database)/documents/clients/$(data.targetClientId)).data.uid == uid)));
     }
 
+    function isValidOrderInboundId(data) {
+      return !('inboundId' in data) ||
+             (data.inboundId is int &&
+              data.inboundId >= 1 &&
+              exists(/databases/$(database)/documents/inbounds/$(string(data.inboundId))) &&
+              get(/databases/$(database)/documents/inbounds/$(string(data.inboundId))).data.enable == true);
+    }
+
     function isValidOrder(data, uid) {
-      return (hasExactFields(data, ['uid', 'planId', 'months', 'devices', 'paymentReference', 'slipPublicId', 'status', 'createdAt']) ||
-              hasExactFields(data, ['uid', 'planId', 'months', 'devices', 'paymentReference', 'slipPublicId', 'status', 'createdAt', 'targetClientId'])) &&
+      return data.keys().hasAll(['uid', 'planId', 'months', 'devices', 'paymentReference', 'slipPublicId', 'status', 'createdAt']) &&
+             data.keys().hasOnly(['uid', 'planId', 'months', 'devices', 'paymentReference', 'slipPublicId', 'status', 'createdAt', 'targetClientId', 'inboundId']) &&
              isValidOrderTargetClient(data, uid) &&
+             isValidOrderInboundId(data) &&
              data.uid is string &&
              data.uid == uid &&
              data.status == 'pending' &&
@@ -298,6 +317,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /inbounds/{inboundId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
     match /orders/{orderId} {
       allow read: if isAdmin() ||
                      (isAuthenticated() && resource.data.uid == request.auth.uid);
@@ -342,7 +366,7 @@ service cloud.firestore {
         allow read: if isAdmin() || isTicketOwner(ticketId);
         allow create: if isValidTicketMessage(request.resource.data) &&
                          ((isAdmin() && request.resource.data.senderRole == 'admin') ||
-                          (isTicketOwner(ticketId) && request.resource.data.senderRole == 'client'));
+                          (isEmailVerified() && isTicketOwner(ticketId) && request.resource.data.senderRole == 'client'));
         allow update, delete: if false;
       }
     }

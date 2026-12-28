@@ -77,6 +77,7 @@ export default function ProfilePage() {
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
 
   const [clientDoc, setClientDoc] = useState<ClientPlanSnapshot | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
@@ -109,17 +110,23 @@ export default function ProfilePage() {
     if (!configured || !user) return;
     const db = getFirebaseDb();
 
-    const unsubProfile = onSnapshot(doc(db, "users", user.uid), (snap) => {
-      if (snap.exists()) {
-        const data = snap.data() as { name?: string; phone?: string };
-        if (typeof data.name === "string" && data.name) {
-          setName(data.name);
+    const unsubProfile = onSnapshot(
+      doc(db, "users", user.uid),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as { name?: string; phone?: string };
+          if (typeof data.name === "string" && data.name) {
+            setName(data.name);
+          }
+          if (typeof data.phone === "string") {
+            setPhone(data.phone);
+          }
         }
-        if (typeof data.phone === "string") {
-          setPhone(data.phone);
-        }
+      },
+      () => {
+        setLoadError("Could not load profile details.");
       }
-    });
+    );
 
     let legacyDoc: ClientPlanSnapshot | null = null;
     let queryDocs: ClientPlanSnapshot[] = [];
@@ -136,14 +143,23 @@ export default function ProfilePage() {
         setNowMs(Date.now());
         queryDocs = snap.docs.map((d) => d.data() as ClientPlanSnapshot);
         pickBestClient();
+      },
+      () => {
+        setLoadError("Could not load subscription details.");
       }
     );
 
-    const unsubClient = onSnapshot(doc(db, "clients", user.uid), (snap) => {
-      setNowMs(Date.now());
-      legacyDoc = snap.exists() ? (snap.data() as ClientPlanSnapshot) : null;
-      pickBestClient();
-    });
+    const unsubClient = onSnapshot(
+      doc(db, "clients", user.uid),
+      (snap) => {
+        setNowMs(Date.now());
+        legacyDoc = snap.exists() ? (snap.data() as ClientPlanSnapshot) : null;
+        pickBestClient();
+      },
+      () => {
+        // Ignore legacy fallback error when query succeeds
+      }
+    );
 
     return () => {
       unsubProfile();
@@ -214,19 +230,31 @@ export default function ProfilePage() {
       userEmail={user.email}
       onLogout={handleLogout}
     >
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Column: Account Details & Security */}
-        <div className="space-y-4 lg:col-span-6">
-          {/* Edit Profile */}
-          <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+      <div className="max-w-4xl divide-y divide-border">
+        {loadError && (
+          <div
+            role="alert"
+            className="mb-4 border-l-2 border-danger bg-danger-soft/60 px-3.5 py-2.5 text-xs text-danger-text"
+          >
+            {loadError}
+          </div>
+        )}
+        {/* Personal details */}
+        <section className="grid grid-cols-1 gap-4 pb-8 md:grid-cols-12 md:gap-8">
+          <div className="md:col-span-4">
             <h2 className="text-sm font-semibold text-foreground">
               Personal details
             </h2>
+            <p className="mt-1 text-xs text-muted">
+              Your display name and WhatsApp contact number.
+            </p>
+          </div>
 
+          <div className="md:col-span-8">
             {saveError && (
               <div
                 role="alert"
-                className="mt-3 rounded-xl bg-danger-soft px-3.5 py-2.5 text-xs text-danger-text"
+                className="mb-4 border-l-2 border-danger bg-danger-soft/60 px-3.5 py-2.5 text-xs text-danger-text"
               >
                 {saveError}
               </div>
@@ -234,13 +262,13 @@ export default function ProfilePage() {
             {saveSuccess && (
               <div
                 role="status"
-                className="mt-3 rounded-xl bg-teal-soft px-3.5 py-2.5 text-xs text-teal-text"
+                className="mb-4 border-l-2 border-teal bg-teal-soft/60 px-3.5 py-2.5 text-xs text-teal-text"
               >
                 {saveSuccess}
               </div>
             )}
 
-            <form onSubmit={handleSaveProfile} className="mt-4 space-y-3.5">
+            <form onSubmit={handleSaveProfile} className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-muted">
                   Email (read-only)
@@ -253,67 +281,73 @@ export default function ProfilePage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-muted">
-                  Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={120}
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    setSaveSuccess(null);
-                  }}
-                  placeholder="Your name"
-                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none"
-                />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-muted">
+                    Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setSaveSuccess(null);
+                    }}
+                    placeholder="Your name"
+                    className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-foreground focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-muted">
+                    Mobile number (WhatsApp)
+                  </label>
+                  <input
+                    type="tel"
+                    maxLength={32}
+                    value={phone}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      setSaveSuccess(null);
+                    }}
+                    placeholder="e.g. +94 77 123 4567"
+                    className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-foreground focus:outline-none"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-muted">
-                  Mobile number (WhatsApp)
-                </label>
-                <input
-                  type="tel"
-                  maxLength={32}
-                  value={phone}
-                  onChange={(e) => {
-                    setPhone(e.target.value);
-                    setSaveSuccess(null);
-                  }}
-                  placeholder="e.g. +94 77 123 4567"
-                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none"
-                />
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-xl bg-brand px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60 motion-reduce:transition-none"
+                >
+                  {saving ? "Saving..." : "Save profile"}
+                </button>
               </div>
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="w-full rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60"
-              >
-                {saving ? "Saving..." : "Save profile"}
-              </button>
             </form>
-          </section>
+          </div>
+        </section>
 
-          {/* Current Plan Summary */}
-          <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-foreground">
-                Current plan
-              </h2>
-              <Link
-                href="/plans"
-                className="text-xs font-medium text-brand-text hover:underline"
-              >
-                Manage plan →
-              </Link>
-            </div>
+        {/* Current Plan Summary */}
+        <section className="grid grid-cols-1 gap-4 py-8 md:grid-cols-12 md:gap-8">
+          <div className="md:col-span-4">
+            <h2 className="text-sm font-semibold text-foreground">
+              Current plan
+            </h2>
+            <Link
+              href="/plans"
+              className="mt-1 inline-block text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground"
+            >
+              Manage plan
+            </Link>
+          </div>
 
+          <div className="md:col-span-8">
             {clientDoc ? (
-              <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
+              <dl className="grid grid-cols-2 gap-4 text-xs sm:grid-cols-4">
                 <div>
                   <dt className="text-muted">Plan</dt>
                   <dd className="mt-0.5 font-semibold text-foreground">
@@ -340,35 +374,59 @@ export default function ProfilePage() {
                 </div>
               </dl>
             ) : (
-              <p className="mt-2 text-xs text-muted">
+              <p className="text-xs text-muted">
                 No active plan yet. Choose a plan to get started.
               </p>
             )}
-          </section>
+          </div>
+        </section>
 
-          {/* Theme & Log out */}
-          <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+        {/* Account Security */}
+        <section className="grid grid-cols-1 gap-4 py-8 md:grid-cols-12 md:gap-8">
+          <div className="md:col-span-4">
+            <h2 className="text-sm font-semibold text-foreground">
+              Account security
+            </h2>
+            <p className="mt-1 truncate text-xs text-muted">{user.email}</p>
+          </div>
+          <div className="md:col-span-8">
+            <ChangePasswordCard user={user} />
+          </div>
+        </section>
+
+        {/* Payment History */}
+        <section className="grid grid-cols-1 gap-4 py-8 md:grid-cols-12 md:gap-8">
+          <div className="md:col-span-4">
+            <h2 className="text-sm font-semibold text-foreground">
+              Payment history
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Completed orders and renewals.
+            </p>
+          </div>
+          <div className="md:col-span-8">
+            <PaymentHistoryCard user={user} />
+          </div>
+        </section>
+
+        {/* Theme & Log out */}
+        <section className="grid grid-cols-1 gap-4 pt-8 md:grid-cols-12 md:gap-8">
+          <div className="md:col-span-4">
             <h2 className="text-sm font-semibold text-foreground">
               Preferences &amp; session
             </h2>
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
-              <ThemeToggle fullWidth />
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle"
-              >
-                Log out
-              </button>
-            </div>
-          </section>
-        </div>
-
-        {/* Right Column: Payment History & Change Password */}
-        <div className="space-y-4 lg:col-span-6">
-          <PaymentHistoryCard user={user} />
-          <ChangePasswordCard user={user} />
-        </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:max-w-sm md:col-span-8">
+            <ThemeToggle fullWidth />
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle motion-reduce:transition-none"
+            >
+              Log out
+            </button>
+          </div>
+        </section>
       </div>
     </AppShell>
   );

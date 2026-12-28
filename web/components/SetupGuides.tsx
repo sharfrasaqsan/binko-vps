@@ -20,51 +20,48 @@ export function SetupGuides() {
   const guide = content.platforms[platform];
 
   return (
-    <div className="space-y-6">
-      {/* Language Switcher + Dashboard Link */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Guide language"
-          className="inline-flex rounded-xl border border-border bg-surface p-1 shadow-sm"
-        >
-          {LANG_KEYS.map((key) => {
-            const active = lang === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setLang(key)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                  active
-                    ? "bg-brand text-white"
-                    : "text-muted hover:text-foreground"
-                }`}
-              >
-                {GUIDE_CONTENT[key].label}
-              </button>
-            );
-          })}
+    <div className="space-y-8">
+      {/* Top Toolbar: Platform Tabs + Language Switcher + Dashboard Link */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Guide language"
+            className="inline-flex rounded-lg border border-border bg-surface-subtle p-0.5"
+          >
+            {LANG_KEYS.map((key) => {
+              const active = lang === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setLang(key)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors motion-reduce:transition-none ${
+                    active
+                      ? "bg-surface text-foreground shadow-sm"
+                      : "text-muted hover:text-foreground"
+                  }`}
+                >
+                  {GUIDE_CONTENT[key].label}
+                </button>
+              );
+            })}
+          </div>
+
+          <Link
+            href="/"
+            className="text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground"
+          >
+            {content.dashboardLink}
+          </Link>
         </div>
-
-        <Link
-          href="/"
-          className="text-xs font-medium text-brand-text hover:underline"
-        >
-          {content.dashboardLink} →
-        </Link>
-      </div>
-
-      {/* Platform Tabs (Android & Windows only) */}
-      <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-        <p className="text-sm text-muted">{content.intro}</p>
 
         <div
           role="tablist"
           aria-label="Device platform"
-          className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-surface-subtle p-1"
+          className="flex gap-6 border-b border-border"
         >
           {PLATFORM_KEYS.map((key) => {
             const active = platform === key;
@@ -75,10 +72,10 @@ export function SetupGuides() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setPlatform(key)}
-                className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
+                className={`-mb-px border-b-2 pb-2.5 text-sm font-semibold transition-colors motion-reduce:transition-none ${
                   active
-                    ? "bg-surface text-foreground shadow-sm"
-                    : "text-muted hover:text-foreground"
+                    ? "border-foreground text-foreground"
+                    : "border-transparent text-muted hover:text-foreground"
                 }`}
               >
                 {content.platforms[key].label}
@@ -86,79 +83,81 @@ export function SetupGuides() {
             );
           })}
         </div>
+      </div>
 
-        <div className="mt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-foreground">
+      {/* Intro + Responsive Step Grid */}
+      <section className="space-y-6">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-foreground">
               {guide.appName}
             </h2>
+            <p className="mt-0.5 text-sm text-muted">{content.intro}</p>
           </div>
-
-          <ol className="mt-4 space-y-4">
-            {guide.steps.map((step, index) => (
-              <li
-                key={step.imageSrc}
-                className="rounded-xl border border-border bg-surface-subtle/50 p-4"
-              >
-                <div className="flex items-start gap-3">
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand-text">
-                    {index + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-semibold text-foreground">
-                      {step.title}
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-muted">
-                      {step.body}
-                    </p>
-
-                    {step.checkLabel && (
-                      <p className="mt-2 inline-block rounded-lg bg-amber-soft px-2.5 py-1 text-[11px] font-medium text-amber-text">
-                        {content.checkBadgeLabel}: {step.checkLabel}
-                      </p>
-                    )}
-
-                    {step.link && (
-                      <div className="mt-2.5">
-                        <a
-                          href={step.link.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
-                        >
-                          {step.link.label} ↗
-                        </a>
-                      </div>
-                    )}
-
-                    <GuideScreenshot
-                      src={step.imageSrc}
-                      alt={step.imageAlt}
-                      placeholderLabel={content.placeholderLabel}
-                      tapToEnlargeLabel={content.tapToEnlargeLabel}
-                      closeLabel={content.closeLabel}
-                    />
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ol>
-
-          <p className="mt-4 rounded-xl bg-surface-subtle px-3.5 py-2.5 text-xs text-muted">
-            {guide.note}
-          </p>
+          <p className="text-xs text-muted">{guide.note}</p>
         </div>
+
+        <ol className="grid grid-cols-1 gap-x-6 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
+          {guide.steps.map((step, index) => (
+            <li
+              key={step.imageSrc}
+              className="flex flex-col justify-between gap-4 border-t border-border pt-4"
+            >
+              <div className="space-y-2">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-xs font-semibold tabular-nums text-muted">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <h3 className="text-sm font-semibold text-foreground">
+                    {step.title}
+                  </h3>
+                </div>
+
+                <p className="text-xs leading-relaxed text-muted">
+                  {step.body}
+                </p>
+
+                {step.checkLabel && (
+                  <p className="border-l-2 border-amber bg-amber-soft/50 px-2.5 py-1 text-[11px] font-medium text-amber-text">
+                    {content.checkBadgeLabel}: {step.checkLabel}
+                  </p>
+                )}
+
+                {step.link && (
+                  <div className="pt-1">
+                    <a
+                      href={step.link.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover motion-reduce:transition-none"
+                    >
+                      {step.link.label} ↗
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              <GuideScreenshot
+                src={step.imageSrc}
+                alt={step.imageAlt}
+                placeholderLabel={content.placeholderLabel}
+                tapToEnlargeLabel={content.tapToEnlargeLabel}
+                closeLabel={content.closeLabel}
+              />
+            </li>
+          ))}
+        </ol>
       </section>
 
       {/* Using Binko & Troubleshooting */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-          <h2 className="text-sm font-semibold text-foreground">
+      <div className="grid grid-cols-1 gap-8 border-t border-border pt-8 lg:grid-cols-2">
+        <section>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
             {content.usingBinkoTitle}
           </h2>
-          <dl className="mt-3 divide-y divide-border text-xs">
+          <dl className="mt-3 divide-y divide-border border-t border-border text-xs">
             {content.usingBinkoItems.map((item) => (
-              <div key={item.title} className="py-3 first:pt-1 last:pb-0">
+              <div key={item.title} className="py-3">
                 <dt className="font-semibold text-foreground">{item.title}</dt>
                 <dd className="mt-1 leading-relaxed text-muted">
                   {item.detail}
@@ -168,13 +167,13 @@ export function SetupGuides() {
           </dl>
         </section>
 
-        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-          <h2 className="text-sm font-semibold text-foreground">
+        <section>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
             {content.troubleshootingTitle}
           </h2>
-          <dl className="mt-3 divide-y divide-border text-xs">
+          <dl className="mt-3 divide-y divide-border border-t border-border text-xs">
             {content.troubleshootingItems.map((item) => (
-              <div key={item.title} className="py-3 first:pt-1 last:pb-0">
+              <div key={item.title} className="py-3">
                 <dt className="font-semibold text-foreground">{item.title}</dt>
                 <dd className="mt-1 leading-relaxed text-muted">
                   {item.detail}

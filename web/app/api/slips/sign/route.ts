@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
 const JWKS = createRemoteJWKSet(
   new URL(
@@ -72,6 +73,20 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Invalid or expired authorization token." },
       { status: 401 }
+    );
+  }
+
+  const userLimit = checkRateLimit(`slips:sign:uid:${uid}`, 10, 10 * 60 * 1000);
+  const ipLimit = checkRateLimit(
+    `slips:sign:ip:${getClientIp(request)}`,
+    20,
+    10 * 60 * 1000
+  );
+  if (!userLimit.allowed || !ipLimit.allowed) {
+    const retryAfter = Math.max(userLimit.retryAfterSec, ipLimit.retryAfterSec);
+    return NextResponse.json(
+      { error: "Too many upload requests. Please wait and try again." },
+      { status: 429, headers: { "Retry-After": String(retryAfter) } }
     );
   }
 

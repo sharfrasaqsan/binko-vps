@@ -36,7 +36,10 @@ async function fetchClientIps(baseUrl, basePath, token, xuiName) {
       },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`Warning: IP fetch HTTP ${res.status} for ${xuiName}`);
+      return null;
+    }
     const payload = await res.json();
     if (!payload || payload.success !== true) return null;
     const rawList = Array.isArray(payload.obj) ? payload.obj : [];
@@ -47,7 +50,9 @@ async function fetchClientIps(baseUrl, basePath, token, xuiName) {
       connectedIps,
       connectedIpCount: connectedIps.length,
     };
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(`Warning: IP fetch failed for ${xuiName}: ${msg}`);
     return null;
   }
 }
@@ -108,7 +113,7 @@ function buildInboundsListUrl(baseUrl, basePath) {
   return `${cleanBase}${cleanPath}/panel/api/inbounds/list`;
 }
 
-async function fetchInboundsTotalBytes(baseUrl, basePath, token) {
+async function fetchInboundsList(baseUrl, basePath, token) {
   const url = buildInboundsListUrl(baseUrl, basePath);
   const res = await fetch(url, {
     method: "GET",
@@ -128,18 +133,64 @@ async function fetchInboundsTotalBytes(baseUrl, basePath, token) {
     throw new Error("Invalid inbounds/list response from panel");
   }
 
-  let total = 0;
-  for (const inbound of payload.obj) {
-    const up = typeof inbound?.up === "number" && Number.isFinite(inbound.up) ? inbound.up : 0;
-    const down = typeof inbound?.down === "number" && Number.isFinite(inbound.down) ? inbound.down : 0;
-    total += up + down;
-  }
-  return total;
+  return payload.obj;
 }
 
-async function syncServerBandwidth(baseUrl, basePath, token, db) {
+async function syncInboundsCollection(inboundsList, db) {
+  const seenIds = new Set();
+
+  for (const inbound of inboundsList) {
+    const id = Number(inbound?.id);
+    if (!Number.isInteger(id) || id <= 0) continue;
+    const docId = String(id);
+    seenIds.add(docId);
+
+    const remark = typeof inbound.remark === "string" ? inbound.remark.trim() : "";
+    const name = remark || `Server ${id}`;
+    const enable = inbound.enable !== false;
+    const protocol = typeof inbound.protocol === "string" ? inbound.protocol : "";
+    const port = typeof inbound.port === "number" && Number.isFinite(inbound.port) ? inbound.port : 0;
+
+    if (DRY_RUN) {
+      console.log(
+        `[dry-run] inbounds/${docId}:`,
+        JSON.stringify({ id, name, enable, protocol, port })
+      );
+    } else {
+      await db.collection("inbounds").doc(docId).set(
+        {
+          id,
+          name,
+          enable,
+          protocol,
+          port,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+  }
+
+  const existingSnap = await db.collection("inbounds").get();
+  for (const existingDoc of existingSnap.docs) {
+    if (!seenIds.has(existingDoc.id)) {
+      if (DRY_RUN) {
+        console.log(`[dry-run] delete stale inbounds/${existingDoc.id}`);
+      } else {
+        await existingDoc.ref.delete();
+      }
+    }
+  }
+}
+
+async function syncServerBandwidth(inboundsList, db) {
   const monthKey = new Date().toISOString().slice(0, 7);
-  const rawTotalBytes = await fetchInboundsTotalBytes(baseUrl, basePath, token);
+  let rawTotalBytes = 0;
+  for (const inbound of inboundsList) {
+    const up = typeof inbound?.up === "number" && Number.isFinite(inbound.up) ? inbound.up : 0;
+    const down = typeof inbound?.down === "number" && Number.isFinite(inbound.down) ? inbound.down : 0;
+    rawTotalBytes += up + down;
+  }
   const statsRef = db.collection("serverStats").doc(monthKey);
   const snap = await statsRef.get();
 
@@ -253,11 +304,13 @@ async function main() {
 
   if (!filterXuiName) {
     try {
-      await syncServerBandwidth(baseUrl, basePath, token, db);
+      const inboundsList = await fetchInboundsList(baseUrl, basePath, token);
+      await syncInboundsCollection(inboundsList, db);
+      await syncServerBandwidth(inboundsList, db);
     } catch (err) {
       failed += 1;
       const message = err instanceof Error ? err.message : String(err);
-      console.error(`Failed serverStats sync: ${message}`);
+      console.error(`Failed inbounds/serverStats sync: ${message}`);
     }
   }
 

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   BYTES_PER_GB,
   MONTH_MS,
+  buildNewXuiName,
   createXuiClient,
   processApprovedOrders,
   processPeriodicResets,
@@ -753,5 +754,164 @@ describe("provision.mjs", () => {
     assert.equal(res2.processed, 1);
     assert.equal(db2._dump("orders").failUser.status, "failed");
     assert.equal(db2._dump("orders").okUser.status, "completed");
+  });
+
+  it("names new 3X-UI clients from sanitized email local part + uid prefix, falls back when empty, and never renames existing xuiName", async () => {
+    assert.equal(
+      buildNewXuiName({
+        email: "John.Doe+VIP!@Example.com",
+        uid: "abcd123456",
+        orderId: "ord123",
+        targetClientId: null,
+      }),
+      "john.doevip-abcd"
+    );
+
+    assert.equal(
+      buildNewXuiName({
+        email: "averylonglocalpartexceeding24chars@example.com",
+        uid: "wxyz9876",
+        orderId: "ord123",
+        targetClientId: null,
+      }),
+      "averylonglocalpartexceed-wxyz"
+    );
+
+    assert.equal(
+      buildNewXuiName({
+        email: "!!!@example.com",
+        uid: "u1234567890",
+        orderId: "u1234567890",
+        targetClientId: null,
+      }),
+      "b-u123456789"
+    );
+
+    assert.equal(
+      buildNewXuiName({
+        email: "",
+        uid: "u1234567890",
+        orderId: "order999999",
+        targetClientId: null,
+      }),
+      "b-u1234567-order9"
+    );
+
+    const now = 1_700_000_000_000;
+    const db = createInMemoryFirestore({
+      plans: {
+        p150: { gb: 150, prices: { "1": 250 }, extraDevicePrice: 100 },
+      },
+      clients: {
+        existingUser: {
+          uid: "existingUser",
+          xuiName: "legacy-client-name",
+          planId: "p150",
+          devices: 1,
+          paidUntil: now - 1000,
+        },
+      },
+      orders: {
+        ordNew: {
+          uid: "u987654321",
+          customerEmail: "Alice.Smith+test@Example.com",
+          planId: "p150",
+          months: 1,
+          devices: 1,
+          slipPublicId: "slips/u987654321/s1",
+          status: "approved",
+        },
+        ordExisting: {
+          uid: "existingUser",
+          targetClientId: "existingUser",
+          customerEmail: "existing.newmail@example.com",
+          planId: "p150",
+          months: 1,
+          devices: 1,
+          slipPublicId: "slips/existingUser/s2",
+          status: "approved",
+        },
+      },
+    });
+
+    const panel = createMockPanel({
+      "legacy-client-name": {
+        id: "rem-1",
+        email: "legacy-client-name",
+        flow: "xtls-rprx-vision",
+      },
+    });
+
+    const res = await processApprovedOrders({
+      db,
+      auth: { async getUser() { return { displayName: "Alice" }; } },
+      xui: panel.xui,
+      inboundId: 1,
+      now,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(res.processed, 2);
+    assert.equal(res.failed, 0);
+    assert.equal(db._dump("clients").ordNew.xuiName, "alice.smithtest-u987");
+    assert.equal(
+      db._dump("clients").existingUser.xuiName,
+      "legacy-client-name"
+    );
+
+    // Retry / second run on same order produces identical name
+    assert.equal(
+      buildNewXuiName({
+        email: "Alice.Smith+test@Example.com",
+        uid: "u987654321",
+        orderId: "ordNew",
+        targetClientId: null,
+      }),
+      "alice.smithtest-u987"
+    );
+  });
+
+  it("provisions client onto order.inboundId and saves inboundId on client", async () => {
+    const now = 1_700_000_000_000;
+    const db = createInMemoryFirestore({
+      plans: {
+        p150: { gb: 150, prices: { "1": 250 }, extraDevicePrice: 150 },
+      },
+      orders: {
+        ordInb2: {
+          uid: "user-inb2",
+          planId: "p150",
+          months: 1,
+          devices: 1,
+          inboundId: 2,
+          status: "approved",
+        },
+      },
+    });
+    const panel = createMockPanel({ inboundFlow: "xtls-rprx-vision" });
+
+    const res = await processApprovedOrders({
+      db,
+      auth: { async getUser() { return { displayName: "Bob", email: "bob@example.com" }; } },
+      xui: panel.xui,
+      inboundId: 1,
+      now,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(res.processed, 1);
+    assert.equal(res.failed, 0);
+
+    const getInboundCall = panel.calls.find(
+      (c) => c.method === "GET" && c.path === "/panel/api/inbounds/get/2"
+    );
+    assert.ok(getInboundCall);
+    const addClientCall = panel.calls.find(
+      (c) => c.method === "POST" && c.path === "/panel/api/clients/add"
+    );
+    assert.deepEqual(addClientCall.body.inboundIds, [2]);
+    assert.equal(db._dump("clients").ordInb2.inboundId, 2);
   });
 });

@@ -1,8 +1,28 @@
 import { NextResponse } from "next/server";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
 export async function POST(request: Request) {
+  const rate = checkRateLimit(
+    `verify-human:ip:${getClientIp(request)}`,
+    20,
+    10 * 60 * 1000
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many verification attempts. Please wait." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } }
+    );
+  }
+
   const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim();
   if (!secret) {
+    if (siteKey && process.env.NODE_ENV === "production") {
+      return NextResponse.json(
+        { ok: false, error: "Human verification is misconfigured on server." },
+        { status: 500 }
+      );
+    }
     return NextResponse.json({ ok: true, skipped: true });
   }
 

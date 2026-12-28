@@ -76,32 +76,27 @@ export function PaymentHistoryCard({ user }: PaymentHistoryCardProps) {
   }, [user.uid]);
 
   return (
-    <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-foreground">
-          Payment history
-        </h2>
-        {!loading && !error && (
-          <span className="text-xs text-muted">
-            {items.length} {items.length === 1 ? "order" : "orders"}
-          </span>
-        )}
-      </div>
+    <div>
+      {!loading && !error && items.length > 0 && (
+        <p className="mb-2 text-xs text-muted">
+          {items.length} {items.length === 1 ? "order" : "orders"}
+        </p>
+      )}
 
       {loading ? (
-        <div className="mt-3 animate-pulse space-y-2">
+        <div className="animate-pulse space-y-2 motion-reduce:animate-none">
           <div className="h-12 rounded-xl bg-surface-subtle" />
           <div className="h-12 rounded-xl bg-surface-subtle" />
         </div>
       ) : error ? (
-        <p role="alert" className="mt-3 text-xs text-danger-text">
+        <p role="alert" className="text-xs text-danger-text">
           {error}
         </p>
       ) : items.length === 0 ? (
-        <p className="mt-3 text-xs text-muted">No completed payments yet.</p>
+        <p className="text-xs text-muted">No completed payments yet.</p>
       ) : (
         <>
-          <ul className="mt-3 divide-y divide-border">
+          <ul className="divide-y divide-border">
             {items
               .slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
               .map((item) => {
@@ -122,7 +117,7 @@ export function PaymentHistoryCard({ user }: PaymentHistoryCardProps) {
                 return (
                   <li
                     key={item.id}
-                    className="flex items-start justify-between gap-4 py-3 first:pt-1 last:pb-0"
+                    className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-foreground">
@@ -155,7 +150,7 @@ export function PaymentHistoryCard({ user }: PaymentHistoryCardProps) {
                 type="button"
                 disabled={page === 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="rounded-lg border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45"
+                className="rounded-lg border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
               >
                 Previous
               </button>
@@ -166,7 +161,7 @@ export function PaymentHistoryCard({ user }: PaymentHistoryCardProps) {
                 type="button"
                 disabled={(page + 1) * PAGE_SIZE >= items.length}
                 onClick={() => setPage((p) => p + 1)}
-                className="rounded-lg border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45"
+                className="rounded-lg border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
               >
                 Next
               </button>
@@ -174,6 +169,6 @@ export function PaymentHistoryCard({ user }: PaymentHistoryCardProps) {
           )}
         </>
       )}
-    </section>
+    </div>
   );
 }

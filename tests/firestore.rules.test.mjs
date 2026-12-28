@@ -614,6 +614,72 @@ describe("Firestore security rules", () => {
     });
   });
 
+  describe("inbounds/{inboundId}", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await setDoc(doc(db, "inbounds", "1"), {
+          id: 1,
+          name: "Singapore 1",
+          enable: true,
+          updatedAt: serverTimestamp(),
+        });
+        await setDoc(doc(db, "inbounds", "2"), {
+          id: 2,
+          name: "Singapore 2 (Disabled)",
+          enable: false,
+          updatedAt: serverTimestamp(),
+        });
+      });
+    });
+
+    it("allows authenticated users to read inbounds", async () => {
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+      const docSnap = await assertSucceeds(getDoc(doc(aliceDb, "inbounds", "1")));
+      assert.equal(docSnap.exists(), true);
+      assert.equal(docSnap.data().enable, true);
+
+      const listSnap = await assertSucceeds(getDocs(collection(aliceDb, "inbounds")));
+      assert.equal(listSnap.size, 2);
+    });
+
+    it("denies unauthenticated users from reading or writing inbounds", async () => {
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+      await assertFails(getDoc(doc(unauthDb, "inbounds", "1")));
+      await assertFails(getDocs(collection(unauthDb, "inbounds")));
+      await assertFails(
+        setDoc(doc(unauthDb, "inbounds", "3"), {
+          id: 3,
+          name: "Unauthorized",
+          enable: true,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    });
+
+    it("denies client create, update, and delete on inbounds", async () => {
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+
+      for (const db of [aliceDb, adminDb]) {
+        await assertFails(
+          setDoc(doc(db, "inbounds", "3"), {
+            id: 3,
+            name: "Injected",
+            enable: true,
+            updatedAt: serverTimestamp(),
+          })
+        );
+        await assertFails(
+          updateDoc(doc(db, "inbounds", "1"), { enable: false })
+        );
+        await assertFails(deleteDoc(doc(db, "inbounds", "1")));
+      }
+    });
+  });
+
   describe("orders/{orderId}", () => {
     it("allows a verified user to create multiple pending orders and read/query their own orders", async () => {
       const aliceDb = testEnv
@@ -715,6 +781,76 @@ describe("Firestore security rules", () => {
         setDoc(
           doc(aliceDb, "orders", "order-renew-empty"),
           validOrderData("alice", { targetClientId: "" })
+        )
+      );
+    });
+
+    it("allows verified owner to create an order with an enabled inboundId and denies disabled, missing, or non-int inboundId", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await setDoc(doc(db, "inbounds", "1"), {
+          id: 1,
+          name: "Singapore 1",
+          enable: true,
+          updatedAt: serverTimestamp(),
+        });
+        await setDoc(doc(db, "inbounds", "2"), {
+          id: 2,
+          name: "Singapore 2",
+          enable: false,
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      const aliceDb = testEnv
+        .authenticatedContext("alice", { email_verified: true })
+        .firestore();
+
+      // Enabled inbound succeeds
+      await assertSucceeds(
+        setDoc(
+          doc(aliceDb, "orders", "order-inbound-ok"),
+          validOrderData("alice", { inboundId: 1 })
+        )
+      );
+
+      // Enabled inbound + valid targetClientId succeeds
+      await assertSucceeds(
+        setDoc(
+          doc(aliceDb, "orders", "order-inbound-renew-ok"),
+          validOrderData("alice", { targetClientId: "alice", inboundId: 1 })
+        )
+      );
+
+      // Disabled inbound fails
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "order-inbound-disabled"),
+          validOrderData("alice", { inboundId: 2 })
+        )
+      );
+
+      // Non-existent inbound fails
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "order-inbound-missing"),
+          validOrderData("alice", { inboundId: 99 })
+        )
+      );
+
+      // Non-int (string) inboundId fails
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "order-inbound-string"),
+          validOrderData("alice", { inboundId: "1" })
+        )
+      );
+
+      // Zero or negative inboundId fails
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "order-inbound-zero"),
+          validOrderData("alice", { inboundId: 0 })
         )
       );
     });
@@ -1439,7 +1575,18 @@ describe("Firestore security rules", () => {
         );
       });
 
-      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+      const aliceDb = testEnv
+        .authenticatedContext("alice", {
+          email_verified: true,
+          email: "alice@example.com",
+        })
+        .firestore();
+      const unverifiedAliceDb = testEnv
+        .authenticatedContext("alice", {
+          email_verified: false,
+          email: "alice@example.com",
+        })
+        .firestore();
       const bobDb = testEnv
         .authenticatedContext("bob", {
           email_verified: true,
@@ -1454,6 +1601,13 @@ describe("Firestore security rules", () => {
       await assertSucceeds(
         setDoc(
           doc(aliceDb, "tickets", "t-alice", "messages", "m-1"),
+          validMessageData("alice", "client")
+        )
+      );
+      // Unverified owner cannot create client message
+      await assertFails(
+        setDoc(
+          doc(unverifiedAliceDb, "tickets", "t-alice", "messages", "m-unverified"),
           validMessageData("alice", "client")
         )
       );

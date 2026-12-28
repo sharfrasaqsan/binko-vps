@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { collection, onSnapshot } from "firebase/firestore";
+import { collection, limit, onSnapshot, query } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
 import { AdminGuard } from "@/components/admin/AdminGuard";
 import { ListSkeleton } from "@/components/LoadingSkeleton";
@@ -42,7 +42,7 @@ function AdminClientsContent() {
   useEffect(() => {
     const db = getFirebaseDb();
     const unsub = onSnapshot(
-      collection(db, "clients"),
+      query(collection(db, "clients"), limit(500)),
       (snap) => {
         setError(null);
         setNowMs(Date.now());
@@ -91,17 +91,17 @@ function AdminClientsContent() {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-xs text-danger-text"
+          className="border-l-2 border-danger bg-danger-soft/60 px-4 py-3 text-xs text-danger-text"
         >
           {error}
         </div>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
         <input
           type="search"
           value={search}
@@ -111,7 +111,7 @@ function AdminClientsContent() {
           }}
           placeholder="Search client name, XUI name, UID, or plan..."
           aria-label="Search clients"
-          className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs text-foreground placeholder:text-muted focus:border-brand focus:outline-none sm:max-w-sm"
+          className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs text-foreground placeholder:text-muted focus:border-foreground focus:outline-none sm:max-w-sm"
         />
 
         <div className="flex flex-wrap gap-1.5">
@@ -130,10 +130,10 @@ function AdminClientsContent() {
                 setFilter(key);
                 setPage(0);
               }}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors motion-reduce:transition-none ${
                 filter === key
-                  ? "bg-brand text-white"
-                  : "border border-border bg-surface text-muted hover:text-foreground"
+                  ? "border border-foreground bg-surface-subtle text-foreground"
+                  : "border border-border bg-transparent text-muted hover:text-foreground"
               }`}
             >
               {label}
@@ -145,12 +145,10 @@ function AdminClientsContent() {
       {loading ? (
         <ListSkeleton count={4} columns={2} />
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
-          No matching clients found.
-        </div>
+        <p className="py-6 text-sm text-muted">No matching clients found.</p>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="divide-y divide-border border-b border-border">
             {pageItems.map((client) => {
               const { isExpired, isLow, usedBytes, pct } = getClientStatus(
                 client,
@@ -165,36 +163,22 @@ function AdminClientsContent() {
                 <Link
                   key={client.id}
                   href={`/admin/clients/${encodeURIComponent(client.id)}`}
-                  className="block rounded-2xl border border-border bg-surface p-4 shadow-sm transition-colors hover:border-brand/50"
+                  className="grid grid-cols-1 items-center gap-3 py-3.5 transition-colors hover:bg-surface-subtle/50 md:grid-cols-12 md:gap-4 motion-reduce:transition-none"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-foreground">
-                        {client.name || client.xuiName || client.id}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-muted">
-                        {formatPlanName(client.planId)} ·{" "}
-                        {client.devices === 2 ? "2 connections" : "1 connection"}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                        isExpired
-                          ? "bg-danger-soft text-danger-text"
-                          : isLow
-                          ? "bg-amber-soft text-amber-text"
-                          : "bg-teal-soft text-teal-text"
-                      }`}
-                    >
-                      {isExpired ? "Expired" : isLow ? "Low data" : "Active"}
-                    </span>
+                  <div className="min-w-0 md:col-span-4">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      {client.name || client.xuiName || client.id}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-muted">
+                      {formatPlanName(client.planId)} ·{" "}
+                      {client.devices === 2 ? "2 connections" : "1 connection"}
+                    </p>
                   </div>
 
-                  <div className="mt-3">
+                  <div className="md:col-span-4">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-muted">
-                        Used:{" "}
-                        <strong className="font-medium text-foreground">
+                        <strong className="font-medium text-foreground tabular-nums">
                           {formatBytesGb(usedBytes)}
                         </strong>{" "}
                         / {limitLabel}
@@ -219,12 +203,20 @@ function AdminClientsContent() {
                     ) : null}
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between text-[11px] text-muted">
-                    <span>
-                      Ends: {client.expiry ? formatAdminMsDate(client.expiry) : "No expiry"}
+                  <div className="flex items-center justify-between gap-3 md:col-span-4 md:justify-end">
+                    <span className="text-xs text-muted">
+                      {client.expiry ? formatAdminMsDate(client.expiry) : "No expiry"}
                     </span>
-                    <span className="font-medium text-brand-text">
-                      View profile →
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                        isExpired
+                          ? "bg-danger-soft text-danger-text"
+                          : isLow
+                          ? "bg-amber-soft text-amber-text"
+                          : "bg-teal-soft text-teal-text"
+                      }`}
+                    >
+                      {isExpired ? "Expired" : isLow ? "Low data" : "Active"}
                     </span>
                   </div>
                 </Link>

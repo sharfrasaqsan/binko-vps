@@ -262,11 +262,11 @@ export default function ClientTicketsPage() {
       userEmail={user.email}
       onLogout={handleLogout}
     >
-      <div className="space-y-5">
+      <div className="space-y-6">
         {error && (
           <div
             role="alert"
-            className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-xs text-danger-text"
+            className="border-l-2 border-danger bg-danger-soft/60 px-4 py-3 text-xs text-danger-text"
           >
             {error}
           </div>
@@ -275,7 +275,7 @@ export default function ClientTicketsPage() {
         {!user.emailVerified && (
           <div
             role="status"
-            className="rounded-2xl border border-amber/40 bg-amber-soft p-4 text-xs text-amber-text"
+            className="border-l-2 border-amber bg-amber-soft/60 p-4 text-xs text-amber-text"
           >
             <p className="font-semibold">
               Please verify your email address before opening a support ticket.
@@ -295,14 +295,14 @@ export default function ClientTicketsPage() {
                 type="button"
                 disabled={resendingVerify}
                 onClick={handleResendVerification}
-                className="rounded-xl border border-border bg-surface px-3 py-1.5 font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-60"
+                className="rounded-xl border border-border bg-surface px-3 py-1.5 font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-60 motion-reduce:transition-none"
               >
                 {resendingVerify ? "Sending..." : "Resend verification email"}
               </button>
               <button
                 type="button"
                 onClick={handleRefreshVerification}
-                className="rounded-xl bg-brand px-3 py-1.5 font-semibold text-white transition-colors hover:bg-brand-hover"
+                className="rounded-xl border border-border bg-surface px-3 py-1.5 font-semibold text-foreground transition-colors hover:bg-surface-subtle motion-reduce:transition-none"
               >
                 Refresh status
               </button>
@@ -310,7 +310,7 @@ export default function ClientTicketsPage() {
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
           <p className="text-xs text-muted">
             {tickets.length} {tickets.length === 1 ? "ticket" : "tickets"}
           </p>
@@ -318,7 +318,11 @@ export default function ClientTicketsPage() {
             type="button"
             disabled={!user.emailVerified}
             onClick={() => setShowNew((v) => !v)}
-            className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className={`rounded-xl px-4 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${
+              tickets.length === 0 && !showNew
+                ? "bg-brand text-white hover:bg-brand-hover"
+                : "border border-border bg-surface text-foreground hover:bg-surface-subtle"
+            }`}
           >
             {showNew ? "Cancel" : "+ New ticket"}
           </button>
@@ -327,7 +331,7 @@ export default function ClientTicketsPage() {
         {showNew && (
           <form
             onSubmit={handleCreateTicket}
-            className="space-y-4 rounded-2xl border border-border bg-surface p-5 shadow-sm"
+            className="max-w-2xl space-y-4 border-b border-border pb-6"
           >
             <h2 className="text-sm font-semibold text-foreground">
               Open a support ticket
@@ -345,7 +349,7 @@ export default function ClientTicketsPage() {
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder="Brief summary of your issue"
-                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-foreground focus:outline-none"
                 />
               </div>
 
@@ -358,7 +362,7 @@ export default function ClientTicketsPage() {
                   onChange={(e) =>
                     setCategory(e.target.value as TicketCategory)
                   }
-                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-foreground focus:outline-none"
                 >
                   <option value="connection">Connection / Setup</option>
                   <option value="billing">Payment / Billing</option>
@@ -376,7 +380,7 @@ export default function ClientTicketsPage() {
                   onChange={(e) =>
                     setPriority(e.target.value as TicketPriority)
                   }
-                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-foreground focus:outline-none"
                 >
                   <option value="low">Low</option>
                   <option value="normal">Normal</option>
@@ -396,7 +400,7 @@ export default function ClientTicketsPage() {
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Describe what happened, device used, or any error message..."
-                className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-foreground focus:outline-none"
               />
             </div>
 
@@ -422,55 +426,59 @@ export default function ClientTicketsPage() {
         {loading ? (
           <ListSkeleton count={3} />
         ) : tickets.length === 0 ? (
-          <div className="rounded-2xl border border-border bg-surface p-6 text-center text-sm text-muted">
+          <div className="py-8 text-sm text-muted">
             You have no support tickets yet. Click{" "}
             <strong className="text-foreground">+ New ticket</strong> if you need
             help.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            <div className="space-y-2.5 lg:col-span-5">
-              {pageTickets.map((t) => {
-                const active = t.id === selectedId;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setSelectedId(t.id)}
-                    className={`w-full rounded-2xl border p-4 text-left text-xs transition-colors ${
-                      active
-                        ? "border-brand bg-brand-soft/30"
-                        : "border-border bg-surface hover:border-brand/40"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-semibold text-foreground">
-                        {t.subject}
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <div className="divide-y divide-border border-b border-border">
+                {pageTickets.map((t) => {
+                  const active = t.id === selectedId;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setSelectedId(t.id)}
+                      className={`w-full border-l-2 px-3 py-3.5 text-left text-xs transition-colors motion-reduce:transition-none ${
+                        active
+                          ? "border-foreground bg-surface-subtle/80"
+                          : "border-transparent hover:bg-surface-subtle/40"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-semibold text-foreground">
+                          {t.subject}
+                        </p>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${ticketStatusBadgeClass(
+                            t.status
+                          )}`}
+                        >
+                          {formatTicketStatus(t.status)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-muted capitalize">
+                        {t.category} · {t.priority} priority
                       </p>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${ticketStatusBadgeClass(
-                          t.status
-                        )}`}
-                      >
-                        {formatTicketStatus(t.status)}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-muted capitalize">
-                      {t.category} · {t.priority} priority
-                    </p>
-                    <p className="mt-1 text-[11px] text-muted">
-                      Updated {formatAdminDate(t.lastMessageAt)}
-                    </p>
-                  </button>
-                );
-              })}
-              <PaginationControls
-                page={safePage}
-                totalPages={totalPages}
-                totalItems={tickets.length}
-                itemLabel="tickets"
-                onPageChange={setPage}
-              />
+                      <p className="mt-1 text-[11px] text-muted">
+                        Updated {formatAdminDate(t.lastMessageAt)}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-3">
+                <PaginationControls
+                  page={safePage}
+                  totalPages={totalPages}
+                  totalItems={tickets.length}
+                  itemLabel="tickets"
+                  onPageChange={setPage}
+                />
+              </div>
             </div>
 
             <div className="lg:col-span-7">

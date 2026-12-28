@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { v2 as cloudinary } from "cloudinary";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 const JWKS = createRemoteJWKSet(
   new URL(
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
     );
   }
 
+  let adminUid = "admin";
   try {
     const { payload } = await jwtVerify(match[1], JWKS, {
       issuer: `https://securetoken.google.com/${projectId}`,
@@ -44,10 +46,21 @@ export async function POST(request: Request) {
         { status: 403 }
       );
     }
+    if (typeof payload.sub === "string" && payload.sub) {
+      adminUid = payload.sub;
+    }
   } catch {
     return NextResponse.json(
       { error: "Invalid or expired authorization token." },
       { status: 401 }
+    );
+  }
+
+  const rate = checkRateLimit(`admin:slips:url:${adminUid}`, 30, 60 * 1000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many slip requests. Please wait a moment." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } }
     );
   }
 

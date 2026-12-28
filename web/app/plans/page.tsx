@@ -17,6 +17,7 @@ import { PaymentAndUpload } from "@/components/plans/PaymentAndUpload";
 import { PlanSelector } from "@/components/plans/PlanSelector";
 import {
   generatePaymentReference,
+  type InboundDoc,
   type OrderDoc,
   type PlanDoc,
 } from "@/components/plans/types";
@@ -24,6 +25,7 @@ import {
 interface ClientSubscription {
   planId?: string;
   devices?: number;
+  inboundId?: number;
   paidUntil?: number;
   expiry?: number;
 }
@@ -38,6 +40,11 @@ export default function PlansPage() {
   const [plans, setPlans] = useState<PlanDoc[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
   const [plansError, setPlansError] = useState<string | null>(null);
+
+  const [inbounds, setInbounds] = useState<InboundDoc[]>([]);
+  const [selectedInboundId, setSelectedInboundId] = useState<number | null>(
+    null
+  );
 
   const [orders, setOrders] = useState<OrderDoc[]>([]);
   const [orderLoading, setOrderLoading] = useState(true);
@@ -154,6 +161,44 @@ export default function PlansPage() {
     if (!configured || !user) return;
     const db = getFirebaseDb();
     const unsubscribe = onSnapshot(
+      collection(db, "inbounds"),
+      (snap) => {
+        const list: InboundDoc[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const id = typeof data.id === "number" ? data.id : Number(d.id);
+            return {
+              id,
+              name:
+                typeof data.name === "string" && data.name.trim()
+                  ? data.name.trim()
+                  : `Server ${id}`,
+              enable: data.enable !== false,
+              protocol:
+                typeof data.protocol === "string" ? data.protocol : undefined,
+              port: typeof data.port === "number" ? data.port : undefined,
+            };
+          })
+          .filter((inb) => Number.isInteger(inb.id) && inb.id > 0 && inb.enable)
+          .sort((a, b) => a.id - b.id);
+
+        setInbounds(list);
+        setSelectedInboundId((prev) => {
+          if (prev && list.some((i) => i.id === prev)) return prev;
+          return list[0]?.id ?? null;
+        });
+      },
+      () => {
+        // Non-blocking: falls back to server default if inbounds collection is empty/unavailable
+      }
+    );
+    return () => unsubscribe();
+  }, [configured, user]);
+
+  useEffect(() => {
+    if (!configured || !user) return;
+    const db = getFirebaseDb();
+    const unsubscribe = onSnapshot(
       query(collection(db, "orders"), where("uid", "==", user.uid)),
       (snap) => {
         const list = snap.docs
@@ -240,9 +285,18 @@ export default function PlansPage() {
       ? 2
       : 1
     : null;
+  const lockedInboundId =
+    renewClientId &&
+    typeof clientSub?.inboundId === "number" &&
+    clientSub.inboundId > 0
+      ? clientSub.inboundId
+      : null;
 
   const effectivePlanId = lockedPlanId ?? selectedPlanId;
   const effectiveDevices = lockedDevices ?? devices;
+  const effectiveInboundId = lockedInboundId ?? selectedInboundId;
+  const selectedInboundName =
+    inbounds.find((i) => i.id === effectiveInboundId)?.name ?? null;
   const lockMessage =
     hasActivePlan && activeUntil !== null
       ? `You can change plan after ${new Intl.DateTimeFormat(undefined, {
@@ -267,11 +321,11 @@ export default function PlansPage() {
       userEmail={user?.email}
       onLogout={handleLogout}
     >
-      <div className="space-y-4">
+      <div className="space-y-8">
         {user && !user.emailVerified && (
           <div
             role="status"
-            className="rounded-2xl bg-amber-soft px-4 py-3 text-sm text-amber-text"
+            className="border-l-2 border-amber bg-amber-soft/60 px-4 py-3 text-sm text-amber-text"
           >
             Please{" "}
             <Link href="/signup" className="font-medium underline">
@@ -282,7 +336,7 @@ export default function PlansPage() {
         )}
 
         {renewClientId && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand/30 bg-brand-soft/30 px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3 text-xs">
             <span className="font-medium text-foreground">
               Renewing existing connection
             </span>
@@ -292,76 +346,90 @@ export default function PlansPage() {
                 setRenewClientId(null);
                 setClientSub(null);
               }}
-              className="font-medium text-brand-text hover:underline"
+              className="font-medium text-muted underline underline-offset-4 hover:text-foreground"
             >
-              Order a separate new connection instead →
+              Order a separate new connection instead
             </Link>
           </div>
         )}
 
-        {!orderLoading &&
-          openOrRecentOrders
-            .slice(0, 3)
-            .map((ord) => (
+        {!orderLoading && openOrRecentOrders.length > 0 && (
+          <div className="space-y-4">
+            {openOrRecentOrders.slice(0, 3).map((ord) => (
               <OrderStatusCard key={ord.id ?? ord.planId} order={ord} />
             ))}
+          </div>
+        )}
 
         {plansLoading ? (
-          <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
-            <div className="animate-pulse space-y-3">
-              <div className="h-16 rounded-xl bg-surface-subtle" />
-              <div className="h-16 rounded-xl bg-surface-subtle" />
-              <div className="h-16 rounded-xl bg-surface-subtle" />
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <div className="animate-pulse space-y-4 lg:col-span-7 motion-reduce:animate-none">
+              <div className="h-14 rounded-xl bg-surface-subtle" />
+              <div className="h-14 rounded-xl bg-surface-subtle" />
+              <div className="h-14 rounded-xl bg-surface-subtle" />
             </div>
-          </section>
+            <div className="animate-pulse lg:col-span-5 motion-reduce:animate-none">
+              <div className="h-72 rounded-2xl bg-surface-subtle" />
+            </div>
+          </div>
         ) : plansError ? (
-          <section
+          <div
             role="alert"
-            className="rounded-2xl bg-danger-soft p-5 text-sm text-danger-text"
+            className="border-l-2 border-danger bg-danger-soft/60 px-4 py-3 text-sm text-danger-text"
           >
             {plansError}
-          </section>
+          </div>
         ) : plans.length === 0 ? (
-          <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
+          <div className="border-t border-border pt-6">
             <h2 className="text-base font-semibold text-foreground">
               No plans available
             </h2>
             <p className="mt-1 text-sm text-muted">
               Plans have not been added yet. Please check back soon.
             </p>
-          </section>
+          </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-6">
-            <PlanSelector
-              plans={plans}
-              selectedPlanId={effectivePlanId}
-              months={months}
-              devices={effectiveDevices}
-              lockedPlanId={lockedPlanId}
-              lockedDevices={lockedDevices}
-              lockMessage={lockMessage}
-              onSelectPlan={setSelectedPlanId}
-              onSelectMonths={setMonths}
-              onSelectDevices={setDevices}
-            />
-
-            {user && (
-              <PaymentAndUpload
-                user={user}
-                selectedPlan={selectedPlan}
-                paymentReference={paymentReference}
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+            <div className="space-y-8 lg:col-span-7">
+              <PlanSelector
+                inbounds={inbounds}
+                selectedInboundId={effectiveInboundId}
+                lockedInboundId={lockedInboundId}
+                onSelectInbound={setSelectedInboundId}
+                plans={plans}
+                selectedPlanId={effectivePlanId}
                 months={months}
                 devices={effectiveDevices}
-                targetClientId={renewClientId}
-                onOrderSubmitted={() =>
-                  setPaymentReference(generatePaymentReference())
-                }
+                lockedPlanId={lockedPlanId}
+                lockedDevices={lockedDevices}
+                lockMessage={lockMessage}
+                onSelectPlan={setSelectedPlanId}
+                onSelectMonths={setMonths}
+                onSelectDevices={setDevices}
               />
+              <IspPackagesReference />
+            </div>
+
+            {user && (
+              <div className="lg:col-span-5">
+                <PaymentAndUpload
+                  user={user}
+                  selectedPlan={selectedPlan}
+                  selectedInboundId={effectiveInboundId}
+                  selectedInboundName={selectedInboundName}
+                  hasInbounds={inbounds.length > 0}
+                  paymentReference={paymentReference}
+                  months={months}
+                  devices={effectiveDevices}
+                  targetClientId={renewClientId}
+                  onOrderSubmitted={() =>
+                    setPaymentReference(generatePaymentReference())
+                  }
+                />
+              </div>
             )}
           </div>
         )}
-
-        <IspPackagesReference />
       </div>
     </AppShell>
   );

@@ -4,10 +4,15 @@ import {
   DURATIONS,
   computeOrderTotal,
   formatPlanCopy,
+  type InboundDoc,
   type PlanDoc,
 } from "@/components/plans/types";
 
 interface PlanSelectorProps {
+  inbounds?: InboundDoc[];
+  selectedInboundId?: number | null;
+  lockedInboundId?: number | null;
+  onSelectInbound?: (id: number) => void;
   plans: PlanDoc[];
   selectedPlanId: string | null;
   months: 1 | 2 | 3;
@@ -21,6 +26,10 @@ interface PlanSelectorProps {
 }
 
 export function PlanSelector({
+  inbounds = [],
+  selectedInboundId = null,
+  lockedInboundId = null,
+  onSelectInbound,
   plans,
   selectedPlanId,
   months,
@@ -32,20 +41,69 @@ export function PlanSelector({
   onSelectMonths,
   onSelectDevices,
 }: PlanSelectorProps) {
+  const hasInbounds = inbounds.length > 0;
+  const stepOffset = hasInbounds ? 1 : 0;
+  const fmtStep = (n: number) => String(n + stepOffset).padStart(2, "0");
+
   return (
-    <div className="space-y-4">
-      {/* Step 1: Choose data plan */}
-      <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-        <div className="flex items-center gap-2">
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">
-            1
+    <div className="divide-y divide-border">
+      {hasInbounds && (
+        <section className="pb-6">
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-xs font-semibold tabular-nums text-muted">
+              01
+            </span>
+            <h2 className="text-sm font-semibold text-foreground">
+              Choose server
+            </h2>
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {inbounds.map((inb) => {
+              const isSelected = inb.id === selectedInboundId;
+              const isDisabled =
+                lockedInboundId !== null && inb.id !== lockedInboundId;
+              return (
+                <button
+                  key={inb.id}
+                  type="button"
+                  disabled={isDisabled}
+                  onClick={() => onSelectInbound?.(inb.id)}
+                  className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none ${
+                    isSelected
+                      ? "border-foreground bg-surface-subtle"
+                      : "border-border bg-transparent hover:bg-surface-subtle/60"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      {inb.name}
+                    </p>
+                    {inb.protocol && (
+                      <p className="mt-0.5 text-[11px] uppercase text-muted">
+                        {inb.protocol}
+                      </p>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Choose data plan */}
+      <section className={hasInbounds ? "py-6" : "pb-6"}>
+        <div className="flex items-baseline gap-2.5">
+          <span className="text-xs font-semibold tabular-nums text-muted">
+            {fmtStep(1)}
           </span>
           <h2 className="text-sm font-semibold text-foreground">
             Choose data plan
           </h2>
         </div>
 
-        <div className="mt-4 space-y-2">
+        <div className="mt-3 space-y-2">
           {plans.map((plan) => {
             const price = computeOrderTotal(plan, months, devices);
             const isSelected = plan.id === selectedPlanId;
@@ -58,13 +116,13 @@ export function PlanSelector({
                 type="button"
                 disabled={isDisabled}
                 onClick={() => onSelectPlan(plan.id)}
-                className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                className={`flex w-full items-center justify-between gap-4 rounded-xl border px-4 py-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none ${
                   isSelected
-                    ? "border-brand bg-brand-soft/20 ring-1 ring-brand"
-                    : "border-border bg-surface-subtle hover:bg-surface"
+                    ? "border-foreground bg-surface-subtle"
+                    : "border-border bg-transparent hover:bg-surface-subtle/60"
                 }`}
               >
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground">
                     {copy.headline}
                   </p>
@@ -72,7 +130,7 @@ export function PlanSelector({
                     <p className="mt-0.5 text-xs text-muted">{copy.subline}</p>
                   )}
                 </div>
-                <div className="text-right">
+                <div className="shrink-0 text-right">
                   <p className="text-sm font-semibold tabular-nums text-foreground">
                     {typeof price === "number" ? `Rs ${price}` : "—"}
                   </p>
@@ -85,18 +143,18 @@ export function PlanSelector({
         {lockMessage && (
           <p
             role="status"
-            className="mt-3 rounded-xl bg-amber-soft px-3.5 py-2.5 text-xs font-medium text-amber-text"
+            className="mt-3 border-l-2 border-amber bg-amber-soft/60 px-3.5 py-2 text-xs font-medium text-amber-text"
           >
             {lockMessage}
           </p>
         )}
       </section>
 
-      {/* Step 2: Duration */}
-      <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-        <div className="flex items-center gap-2">
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">
-            2
+      {/* Duration */}
+      <section className="py-6">
+        <div className="flex items-baseline gap-2.5">
+          <span className="text-xs font-semibold tabular-nums text-muted">
+            {fmtStep(2)}
           </span>
           <h2 className="text-sm font-semibold text-foreground">
             Choose duration
@@ -104,28 +162,31 @@ export function PlanSelector({
         </div>
 
         <div className="mt-3 grid grid-cols-3 gap-2">
-          {DURATIONS.map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => onSelectMonths(d)}
-              className={`rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
-                months === d
-                  ? "border-brand bg-brand text-white"
-                  : "border-border bg-surface-subtle text-foreground hover:bg-surface"
-              }`}
-            >
-              {d} {d === 1 ? "month" : "months"}
-            </button>
-          ))}
+          {DURATIONS.map((d) => {
+            const active = months === d;
+            return (
+              <button
+                key={d}
+                type="button"
+                onClick={() => onSelectMonths(d)}
+                className={`rounded-xl border px-3 py-2 text-sm transition-colors motion-reduce:transition-none ${
+                  active
+                    ? "border-foreground bg-surface-subtle font-semibold text-foreground"
+                    : "border-border bg-transparent font-medium text-muted hover:text-foreground"
+                }`}
+              >
+                {d} {d === 1 ? "month" : "months"}
+              </button>
+            );
+          })}
         </div>
       </section>
 
-      {/* Step 3: Connections */}
-      <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-        <div className="flex items-center gap-2">
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">
-            3
+      {/* Connections */}
+      <section className="pt-6">
+        <div className="flex items-baseline gap-2.5">
+          <span className="text-xs font-semibold tabular-nums text-muted">
+            {fmtStep(3)}
           </span>
           <h2 className="text-sm font-semibold text-foreground">
             Choose connections
@@ -137,10 +198,10 @@ export function PlanSelector({
             type="button"
             disabled={lockedDevices !== null && lockedDevices !== 1}
             onClick={() => onSelectDevices(1)}
-            className={`rounded-xl border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+            className={`rounded-xl border px-3 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none ${
               devices === 1
-                ? "border-brand bg-brand text-white"
-                : "border-border bg-surface-subtle text-foreground hover:bg-surface"
+                ? "border-foreground bg-surface-subtle font-semibold text-foreground"
+                : "border-border bg-transparent font-medium text-muted hover:text-foreground"
             }`}
           >
             1 connection (IP)
@@ -149,10 +210,10 @@ export function PlanSelector({
             type="button"
             disabled={lockedDevices !== null && lockedDevices !== 2}
             onClick={() => onSelectDevices(2)}
-            className={`rounded-xl border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+            className={`rounded-xl border px-3 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none ${
               devices === 2
-                ? "border-brand bg-brand text-white"
-                : "border-border bg-surface-subtle text-foreground hover:bg-surface"
+                ? "border-foreground bg-surface-subtle font-semibold text-foreground"
+                : "border-border bg-transparent font-medium text-muted hover:text-foreground"
             }`}
           >
             2 connections

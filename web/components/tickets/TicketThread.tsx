@@ -21,7 +21,7 @@ import {
 export function ticketStatusBadgeClass(status: TicketStatus): string {
   switch (status) {
     case "open":
-      return "bg-brand-soft text-brand-text";
+      return "bg-surface-subtle text-foreground";
     case "in_progress":
       return "bg-amber-soft text-amber-text";
     case "resolved":
@@ -142,10 +142,10 @@ export function TicketThread({
             return (
               <div
                 key={msg.id}
-                className={`rounded-2xl border p-3.5 text-xs ${
+                className={`rounded-xl border p-3.5 text-xs ${
                   isOwn
-                    ? "ml-6 border-brand/30 bg-brand-soft/40"
-                    : "mr-6 border-border bg-surface-subtle"
+                    ? "ml-6 border-border bg-surface-subtle"
+                    : "mr-6 border-border bg-background"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -177,13 +177,13 @@ export function TicketThread({
           onChange={(e) => setBody(e.target.value)}
           placeholder="Write a reply..."
           aria-label="Reply message"
-          className="w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs text-foreground placeholder:text-muted focus:border-brand focus:outline-none"
+          className="w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs text-foreground placeholder:text-muted focus:border-foreground focus:outline-none"
         />
         <div className="flex justify-end">
           <button
             type="submit"
             disabled={sending || !body.trim()}
-            className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60"
+            className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60 motion-reduce:transition-none"
           >
             {sending ? "Sending..." : "Send reply"}
           </button>
