@@ -5,9 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BinkoLogo } from "@/components/BinkoLogo";
 
-// Set NEXT_PUBLIC_MAINTENANCE_MODE=false (or change this default) when migration is complete.
+// Set NEXT_PUBLIC_MAINTENANCE_MODE=true when you want to show maintenance mode to clients.
 const MAINTENANCE_ENABLED =
-  process.env.NEXT_PUBLIC_MAINTENANCE_MODE !== "false";
+  process.env.NEXT_PUBLIC_MAINTENANCE_MODE === "true";
 
 function isBypassedPath(pathname: string | null): boolean {
   if (!pathname) return false;

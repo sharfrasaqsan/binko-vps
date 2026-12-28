@@ -16,13 +16,13 @@ interface PlanSelectorProps {
   plans: PlanDoc[];
   selectedPlanId: string | null;
   months: 1 | 2 | 3;
-  devices: 1 | 2;
+  devices: 1 | 2 | 3;
   lockedPlanId?: string | null;
-  lockedDevices?: 1 | 2 | null;
+  lockedDevices?: 1 | 2 | 3 | null;
   lockMessage?: string | null;
   onSelectPlan: (id: string) => void;
   onSelectMonths: (months: 1 | 2 | 3) => void;
-  onSelectDevices: (devices: 1 | 2) => void;
+  onSelectDevices: (devices: 1 | 2 | 3) => void;
 }
 
 export function PlanSelector({
@@ -194,18 +194,15 @@ export function PlanSelector({
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            disabled={lockedDevices !== null && lockedDevices !== 1}
-            onClick={() => onSelectDevices(1)}
-            className={`rounded-xl border px-3 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none ${
-              devices === 1
-                ? "border-foreground bg-surface-subtle font-semibold text-foreground"
-                : "border-border bg-transparent font-medium text-muted hover:text-foreground"
-            }`}
-          >
-            1 connection (IP)
-          </button>
+          {lockedDevices === 1 && (
+            <button
+              type="button"
+              disabled
+              className="col-span-2 rounded-xl border border-foreground bg-surface-subtle px-3 py-2 text-sm font-semibold text-foreground disabled:cursor-not-allowed"
+            >
+              1 connection (IP) — Current plan
+            </button>
+          )}
           <button
             type="button"
             disabled={lockedDevices !== null && lockedDevices !== 2}
@@ -217,6 +214,24 @@ export function PlanSelector({
             }`}
           >
             2 connections
+            <span className="block text-[11px] font-normal text-muted">
+              Default (included)
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={lockedDevices !== null && lockedDevices !== 3}
+            onClick={() => onSelectDevices(3)}
+            className={`rounded-xl border px-3 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none ${
+              devices === 3
+                ? "border-foreground bg-surface-subtle font-semibold text-foreground"
+                : "border-border bg-transparent font-medium text-muted hover:text-foreground"
+            }`}
+          >
+            3 connections (+1)
+            <span className="block text-[11px] font-normal text-muted">
+              +Rs {plans.find((p) => p.id === selectedPlanId)?.extraDevicePrice ?? 100}/mo
+            </span>
           </button>
         </div>
       </section>

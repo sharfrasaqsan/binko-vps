@@ -79,6 +79,10 @@ function AdminDashboardContent() {
     Record<string, { name?: string; phone?: string }>
   >({});
   const [bandwidth, setBandwidth] = useState<ServerBandwidthDoc | null>(null);
+  const [health, setHealth] = useState<{
+    lastSyncAt?: Timestamp | null;
+    lastProvisionAt?: Timestamp | null;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
@@ -184,6 +188,23 @@ function AdminDashboardContent() {
       onListenerError
     );
 
+    const unsubHealth = onSnapshot(
+      doc(db, "serverStats", "health"),
+      (snap) => {
+        setHealth(
+          snap.exists()
+            ? (snap.data() as {
+                lastSyncAt?: Timestamp | null;
+                lastProvisionAt?: Timestamp | null;
+              })
+            : null
+        );
+      },
+      () => {
+        // non-blocking
+      }
+    );
+
     const unsubUsers = onSnapshot(
       query(collection(db, "users"), limit(500)),
       (snap) => {
@@ -203,6 +224,7 @@ function AdminDashboardContent() {
       unsubLeads();
       unsubMonthHistory();
       unsubBandwidth();
+      unsubHealth();
       unsubUsers();
     };
   }, []);
@@ -266,6 +288,31 @@ function AdminDashboardContent() {
         </div>
       )}
       {/* KPI Strip */}
+      {health && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                nowMs !== null &&
+                health.lastSyncAt?.toMillis?.() &&
+                nowMs - health.lastSyncAt.toMillis() < 15 * 60 * 1000
+                  ? "bg-teal"
+                  : "bg-amber"
+              }`}
+            />
+            <span className="font-medium text-foreground">
+              {nowMs !== null &&
+              health.lastSyncAt?.toMillis?.() &&
+              nowMs - health.lastSyncAt.toMillis() < 15 * 60 * 1000
+                ? "VPS Sync Online"
+                : "VPS Sync Delayed / Offline"}
+            </span>
+          </div>
+          <span className="text-muted">
+            Last sync: {formatAdminDate(health.lastSyncAt)}
+          </span>
+        </div>
+      )}
       <section className="grid grid-cols-2 divide-y divide-border border-y border-border lg:grid-cols-5 lg:divide-x lg:divide-y-0">
         <Link
           href="/admin/orders"

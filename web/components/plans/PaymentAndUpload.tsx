@@ -7,6 +7,7 @@ import { getFirebaseDb } from "@/lib/firebase";
 import {
   computeOrderTotal,
   formatPlanCopy,
+  type OrderDoc,
   type PlanDoc,
 } from "@/components/plans/types";
 
@@ -32,8 +33,10 @@ interface PaymentAndUploadProps {
   hasInbounds?: boolean;
   paymentReference: string;
   months: 1 | 2 | 3;
-  devices: 1 | 2;
+  devices: 1 | 2 | 3;
   targetClientId?: string | null;
+  existingOrders?: OrderDoc[];
+  maxConnectionsReached?: boolean;
   onOrderSubmitted?: () => void;
 }
 
@@ -47,10 +50,14 @@ export function PaymentAndUpload({
   months,
   devices,
   targetClientId = null,
+  existingOrders = [],
+  maxConnectionsReached = false,
   onOrderSubmitted,
 }: PaymentAndUploadProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const inFlightRef = useRef(false);
   const [file, setFile] = useState<File | null>(null);
+  const [confirmedDetails, setConfirmedDetails] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
@@ -88,6 +95,7 @@ export function PaymentAndUpload({
 
   async function handleSubmitOrder(e: FormEvent) {
     e.preventDefault();
+    if (inFlightRef.current || submitting) return;
     setSubmitError(null);
     setSubmitSuccess(null);
 
@@ -95,10 +103,68 @@ export function PaymentAndUpload({
       setSubmitError("Please verify your email before placing an order.");
       return;
     }
+    if (maxConnectionsReached && !targetClientId) {
+      setSubmitError(
+        "Maximum of 3 connections reached. Renew an existing connection or delete an expired one from your Dashboard."
+      );
+      return;
+    }
     if (!selectedPlan) {
       setSubmitError("Please select a plan.");
       return;
     }
+    if (!confirmedDetails) {
+      setSubmitError(
+        "Please confirm your order details and non-refundable policy before submitting."
+      );
+      return;
+    }
+
+    const openOrders = existingOrders.filter(
+      (o) =>
+        o.status === "pending" ||
+        o.status === "approved" ||
+        o.status === "processing"
+    );
+    if (targetClientId) {
+      const dupRenewal = openOrders.some(
+        (o) => o.targetClientId === targetClientId
+      );
+      if (dupRenewal) {
+        setSubmitError(
+          "You already have an open renewal order for this connection. Please wait for review."
+        );
+        return;
+      }
+    } else {
+      const dupNew = openOrders.some(
+        (o) =>
+          !o.targetClientId &&
+          o.planId === selectedPlan.id &&
+          o.months === months &&
+          (o.devices ?? 2) === devices &&
+          (o.inboundId ?? null) === (selectedInboundId ?? null)
+      );
+      if (dupNew) {
+        setSubmitError(
+          "You already have a pending order with these exact details. Please wait for review."
+        );
+        return;
+      }
+    }
+
+    const now = Date.now();
+    const submittedTooRecently = existingOrders.some((o) => {
+      const ms = o.createdAt?.toMillis?.() ?? 0;
+      return ms > 0 && now - ms < 60_000;
+    });
+    if (submittedTooRecently) {
+      setSubmitError(
+        "An order was just submitted. Please wait 1 minute before placing another order."
+      );
+      return;
+    }
+
     if (!paymentReference) {
       setSubmitError("Payment reference code is not ready yet. Please try again.");
       return;
@@ -118,6 +184,7 @@ export function PaymentAndUpload({
       return;
     }
 
+    inFlightRef.current = true;
     setSubmitting(true);
     try {
       const idToken = await user.getIdToken(true);
@@ -192,6 +259,7 @@ export function PaymentAndUpload({
       });
 
       setFile(null);
+      setConfirmedDetails(false);
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
@@ -202,6 +270,7 @@ export function PaymentAndUpload({
         err instanceof Error ? err.message : "Could not submit order."
       );
     } finally {
+      inFlightRef.current = false;
       setSubmitting(false);
     }
   }
@@ -381,18 +450,33 @@ export function PaymentAndUpload({
               className="block w-full text-xs text-muted file:mr-3 file:rounded-xl file:border file:border-border file:bg-surface-subtle file:px-3.5 file:py-2 file:text-xs file:font-medium file:text-foreground hover:file:bg-surface"
             />
 
-            <p className="border-l-2 border-amber bg-amber-soft/60 px-3.5 py-2.5 text-xs text-amber-text">
-              <strong className="font-semibold">Non-refundable:</strong>{" "}
-              Please verify your plan, duration, and transfer amount before
-              submitting. Payments are non-refundable once an order is approved.
-            </p>
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber/40 bg-amber-soft/50 px-3.5 py-2.5 text-xs text-amber-text">
+              <input
+                type="checkbox"
+                checked={confirmedDetails}
+                onChange={(e) => setConfirmedDetails(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-border accent-brand"
+              />
+              <span>
+                <strong className="font-semibold">Non-refundable:</strong> I
+                confirm the server, plan, duration, and transfer amount are
+                correct. Payments are non-refundable once approved.
+              </span>
+            </label>
 
             <button
               type="submit"
-              disabled={submitting || !selectedPlan}
+              disabled={
+                submitting ||
+                !selectedPlan ||
+                !confirmedDetails ||
+                (maxConnectionsReached && !targetClientId)
+              }
               className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
             >
-              {submitting
+              {maxConnectionsReached && !targetClientId
+                ? "Connection limit reached (3 / 3)"
+                : submitting
                 ? "Uploading & submitting..."
                 : "Upload slip & submit order"}
             </button>

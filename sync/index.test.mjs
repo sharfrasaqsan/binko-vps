@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { fetchClientIps, parseClientIpsPayload } from "./index.mjs";
+import {
+  extractLiveClientEmails,
+  fetchClientIps,
+  parseClientIpsPayload,
+} from "./index.mjs";
 
 describe("parseClientIpsPayload", () => {
   it("handles array of IP strings and deduplicates", () => {
@@ -68,5 +72,20 @@ describe("fetchClientIps", () => {
       connectedIps: ["1.1.1.1"],
       connectedIpCount: 1,
     });
+  });
+});
+
+describe("extractLiveClientEmails", () => {
+  it("collects client emails from clientStats and inbound settings", () => {
+    const emails = extractLiveClientEmails([
+      {
+        id: 1,
+        clientStats: [{ email: "alice-1" }],
+        settings: JSON.stringify({ clients: [{ email: "bob-2" }] }),
+      },
+    ]);
+    assert.equal(emails.has("alice-1"), true);
+    assert.equal(emails.has("bob-2"), true);
+    assert.equal(emails.has("missing-3"), false);
   });
 });

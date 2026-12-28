@@ -57,12 +57,13 @@ export default function PlansPage() {
   const prevOrderStatusRef = useRef<Record<string, string>>({});
   const [renewClientId, setRenewClientId] = useState<string | null>(null);
   const [clientSub, setClientSub] = useState<ClientSubscription | null>(null);
+  const [userClientsCount, setUserClientsCount] = useState(0);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [paymentReference, setPaymentReference] = useState<string>("");
   const [months, setMonths] = useState<1 | 2 | 3>(1);
-  const [devices, setDevices] = useState<1 | 2>(1);
+  const [devices, setDevices] = useState<1 | 2 | 3>(2);
   const appliedQueryRef = useRef(false);
 
   useEffect(() => {
@@ -143,8 +144,10 @@ export default function PlansPage() {
         const queryDevices = params.get("devices");
         if (!appliedQueryRef.current) {
           appliedQueryRef.current = true;
-          if (queryDevices === "1" || queryDevices === "2") {
-            setDevices(queryDevices === "2" ? 2 : 1);
+          if (queryDevices === "1" || queryDevices === "2" || queryDevices === "3") {
+            setDevices(
+              queryDevices === "3" ? 3 : queryDevices === "1" ? 1 : 2
+            );
           }
         }
         setSelectedPlanId((prev) => {
@@ -282,6 +285,35 @@ export default function PlansPage() {
   }, [configured, user]);
 
   useEffect(() => {
+    if (!configured || !user) return;
+    const db = getFirebaseDb();
+    const unsubscribe = onSnapshot(
+      query(collection(db, "clients"), where("uid", "==", user.uid)),
+      (snap) => {
+        const activeCount = snap.docs.filter((d) => {
+          const data = d.data() as {
+            serverMissing?: boolean;
+            deleted?: boolean;
+          };
+          return !data.serverMissing && !data.deleted;
+        }).length;
+        setUserClientsCount(activeCount);
+      },
+      () => {
+        // ignore client count error
+      }
+    );
+    return () => unsubscribe();
+  }, [configured, user]);
+
+  useEffect(() => {
+    const hasRejected = orders.some((o) => o.status === "rejected");
+    if (!hasRejected) return;
+    const id = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, [orders]);
+
+  useEffect(() => {
     if (!configured || !user || !renewClientId) {
       return;
     }
@@ -341,8 +373,10 @@ export default function PlansPage() {
     clientSub.planId.length > 0;
 
   const lockedPlanId = hasActivePlan ? (clientSub?.planId ?? null) : null;
-  const lockedDevices: 1 | 2 | null = hasActivePlan
-    ? clientSub?.devices === 2
+  const lockedDevices: 1 | 2 | 3 | null = hasActivePlan
+    ? clientSub?.devices === 3
+      ? 3
+      : clientSub?.devices === 2
       ? 2
       : 1
     : null;
@@ -366,6 +400,16 @@ export default function PlansPage() {
       : null;
 
   const selectedPlan = plans.find((p) => p.id === effectivePlanId) ?? null;
+  const pendingNewOrdersCount = orders.filter(
+    (o) =>
+      !o.targetClientId &&
+      (o.status === "pending" ||
+        o.status === "approved" ||
+        o.status === "processing")
+  ).length;
+  const totalConnectionsUsed = userClientsCount + pendingNewOrdersCount;
+  const maxConnectionsReached = !renewClientId && totalConnectionsUsed >= 3;
+
   const openOrRecentOrders = orders
     .map((o) =>
       o.id && o.status === "completed" && buildingToastIds.includes(o.id)
@@ -436,6 +480,21 @@ export default function PlansPage() {
             >
               Order a separate new connection instead
             </Link>
+          </div>
+        )}
+
+        {maxConnectionsReached && (
+          <div
+            role="status"
+            className="border-l-2 border-amber bg-amber-soft/60 px-4 py-3 text-sm text-amber-text"
+          >
+            <strong>Connection limit reached ({totalConnectionsUsed}/3).</strong>{" "}
+            You can have up to 3 connections per account. Renew an existing
+            connection from your{" "}
+            <Link href="/" className="font-medium underline">
+              Dashboard
+            </Link>{" "}
+            or delete an expired one to order a new connection.
           </div>
         )}
 
@@ -519,6 +578,8 @@ export default function PlansPage() {
                   months={months}
                   devices={effectiveDevices}
                   targetClientId={renewClientId}
+                  existingOrders={orders}
+                  maxConnectionsReached={maxConnectionsReached}
                   onOrderSubmitted={() =>
                     setPaymentReference(generatePaymentReference())
                   }

@@ -13,7 +13,7 @@
     "bot": "node bot.mjs",
     "bot:dry-run": "node bot.mjs --dry-run",
     "set-admin": "node set-admin.mjs",
-    "test": "node --test index.test.mjs provision.test.mjs bot.test.mjs ticket-alerts.test.mjs"
+    "test": "node --test index.test.mjs notify.test.mjs provision.test.mjs bot.test.mjs ticket-alerts.test.mjs"
   },
   "dependencies": {
     "cloudinary": "^2.12.1",

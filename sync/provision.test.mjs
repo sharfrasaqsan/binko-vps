@@ -7,6 +7,7 @@ import {
   createXuiClient,
   processAdminClientEdits,
   processApprovedOrders,
+  processClientDeletions,
   processPeriodicResets,
 } from "./provision.mjs";
 
@@ -45,6 +46,9 @@ function createInMemoryFirestore(initial = {}) {
         const map = ensureCol(colName);
         const prev = options.merge && map.has(id) ? map.get(id) : {};
         map.set(id, { ...prev, ...structuredClone(data) });
+      },
+      async delete() {
+        ensureCol(colName).delete(id);
       },
     };
   }
@@ -182,6 +186,14 @@ function createMockPanel({
       });
     }
 
+    if (method === "POST" && path.startsWith("/panel/api/clients/delete/")) {
+      const email = decodeURIComponent(path.split("/").pop());
+      delete clients[email];
+      return new Response(JSON.stringify({ success: true, msg: "Deleted" }), {
+        status: 200,
+      });
+    }
+
     if (method === "GET" && path.startsWith("/panel/api/clients/traffic/")) {
       const email = decodeURIComponent(path.split("/").pop());
       if (!clients[email]) {
@@ -287,7 +299,7 @@ describe("provision.mjs", () => {
     assert.equal(clientsDump[uid].paidUntil, now + 2 * MONTH_MS);
 
     assert.equal(db._dump("orders")[uid].status, "completed");
-    assert.equal(db._dump("orders")[uid].amount, 650);
+    assert.equal(db._dump("orders")[uid].amount, 450);
     assert.equal(Object.keys(db._dump("orderHistory")).length, 1);
 
     // Run a second time: no new calls or writes
@@ -1038,5 +1050,44 @@ describe("provision.mjs", () => {
     });
     assert.equal(resetRes.resetCount, 0);
     assert.equal(panel.clients["alice-u1"].up, 1000);
+  });
+
+  it("deletes client from 3X-UI and Firestore via processClientDeletions", async () => {
+    const db = createInMemoryFirestore({
+      clients: {
+        c1: { uid: "u1", xuiName: "alice-u1", inboundId: 1 },
+      },
+      clientDeletions: {
+        c1: {
+          clientId: "c1",
+          uid: "u1",
+          xuiName: "alice-u1",
+          requestedBy: "user",
+          status: "pending",
+        },
+      },
+    });
+    const panel = createMockPanel({
+      existingClients: {
+        "alice-u1": {
+          id: "uuid-1",
+          email: "alice-u1",
+          totalGB: 0,
+        },
+      },
+    });
+
+    const delRes = await processClientDeletions({
+      db,
+      xui: panel.xui,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(delRes.deleted, 1);
+    assert.equal(delRes.failed, 0);
+    assert.equal(panel.clients["alice-u1"], undefined);
+    assert.equal(db._dump("clients").c1, undefined);
+    assert.equal(db._dump("clientDeletions").c1.status, "completed");
   });
 });

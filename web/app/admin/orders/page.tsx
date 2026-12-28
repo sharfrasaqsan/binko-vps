@@ -8,6 +8,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   startAfter,
   updateDoc,
   type QueryDocumentSnapshot,
@@ -36,7 +37,11 @@ function AdminOrdersContent({
   const [clientsByUid, setClientsByUid] = useState<
     Record<string, AdminClientDoc>
   >({});
+  const [clientsById, setClientsById] = useState<
+    Record<string, AdminClientDoc>
+  >({});
   const [plansMap, setPlansMap] = useState<Record<string, PlanDoc>>({});
+  const [inboundsMap, setInboundsMap] = useState<Record<number, string>>({});
   const [historyPage, setHistoryPage] = useState(0);
   const [historyPageSize, setHistoryPageSize] = useState(
     DEFAULT_HISTORY_PAGE_SIZE
@@ -98,13 +103,16 @@ function AdminOrdersContent({
     const unsubClients = onSnapshot(
       query(collection(db, "clients"), limit(500)),
       (snap) => {
-        const map: Record<string, AdminClientDoc> = {};
+        const byUid: Record<string, AdminClientDoc> = {};
+        const byId: Record<string, AdminClientDoc> = {};
         for (const d of snap.docs) {
           const c = { id: d.id, ...(d.data() as Omit<AdminClientDoc, "id">) };
+          byId[d.id] = c;
           const ownerUid = c.uid || c.id;
-          if (!map[ownerUid]) map[ownerUid] = c;
+          if (!byUid[ownerUid]) byUid[ownerUid] = c;
         }
-        setClientsByUid(map);
+        setClientsByUid(byUid);
+        setClientsById(byId);
       }
     );
 
@@ -128,11 +136,33 @@ function AdminOrdersContent({
       setPlansMap(map);
     });
 
+    const unsubInbounds = onSnapshot(collection(db, "inbounds"), (snap) => {
+      const map: Record<number, string> = {};
+      for (const d of snap.docs) {
+        const data = d.data() as {
+          id?: number;
+          displayName?: string;
+          xuiRemark?: string;
+          name?: string;
+        };
+        const numId = typeof data.id === "number" ? data.id : Number(d.id);
+        const label =
+          data.displayName?.trim() ||
+          data.name?.trim() ||
+          data.xuiRemark?.trim();
+        if (Number.isFinite(numId) && label) {
+          map[numId] = label;
+        }
+      }
+      setInboundsMap(map);
+    });
+
     return () => {
       unsubOrders();
       unsubUsers();
       unsubClients();
       unsubPlans();
+      unsubInbounds();
     };
   }, []);
 
@@ -202,12 +232,23 @@ function AdminOrdersContent({
     }
   }
 
-  async function handleDecision(uid: string, status: "approved" | "rejected") {
+  async function handleDecision(
+    uid: string,
+    status: "approved" | "rejected",
+    rejectionReason?: string
+  ) {
     setError(null);
     setBusyUid(uid);
     try {
       const db = getFirebaseDb();
-      await updateDoc(doc(db, "orders", uid), { status });
+      const updatePayload: Record<string, unknown> = { status };
+      if (status === "rejected") {
+        updatePayload.rejectedAt = serverTimestamp();
+        if (rejectionReason && rejectionReason.trim()) {
+          updatePayload.rejectionReason = rejectionReason.trim().slice(0, 300);
+        }
+      }
+      await updateDoc(doc(db, "orders", uid), updatePayload);
       setConfirming(null);
     } catch {
       setError(`Could not mark order as ${status}.`);
@@ -221,12 +262,16 @@ function AdminOrdersContent({
       const ownerUid = order.uid || order.id;
       const u = usersMap[ownerUid];
       const c = clientsByUid[ownerUid];
+      const targetClient = order.targetClientId
+        ? clientsById[order.targetClientId]
+        : undefined;
       const plan = order.planId ? (plansMap[order.planId] ?? null) : null;
       const months =
         order.months === 1 || order.months === 2 || order.months === 3
           ? order.months
           : 1;
-      const devices: 1 | 2 = order.devices === 2 ? 2 : 1;
+      const devices: 1 | 2 | 3 =
+        order.devices === 3 ? 3 : order.devices === 2 ? 2 : 1;
 
       const resolvedName =
         order.customerName?.trim() ||
@@ -239,6 +284,18 @@ function AdminOrdersContent({
         c?.email?.trim() ||
         u?.phone?.trim() ||
         ownerUid;
+      const resolvedPhone = order.customerPhone?.trim() || u?.phone?.trim();
+      const resolvedInboundId =
+        typeof order.inboundId === "number"
+          ? order.inboundId
+          : targetClient?.inboundId;
+      const resolvedInboundName =
+        order.inboundName?.trim() ||
+        (typeof resolvedInboundId === "number"
+          ? inboundsMap[resolvedInboundId]
+          : undefined);
+      const resolvedTargetXuiName =
+        order.targetXuiName?.trim() || targetClient?.xuiName?.trim();
       const resolvedAmount =
         typeof order.amount === "number"
           ? order.amount
@@ -248,10 +305,15 @@ function AdminOrdersContent({
         ...order,
         ...(resolvedName ? { customerName: resolvedName } : {}),
         ...(resolvedEmail ? { customerEmail: resolvedEmail } : {}),
+        ...(resolvedPhone ? { customerPhone: resolvedPhone } : {}),
+        ...(resolvedInboundName ? { inboundName: resolvedInboundName } : {}),
+        ...(resolvedTargetXuiName
+          ? { targetXuiName: resolvedTargetXuiName }
+          : {}),
         ...(typeof resolvedAmount === "number" ? { amount: resolvedAmount } : {}),
       };
     };
-  }, [usersMap, clientsByUid, plansMap]);
+  }, [usersMap, clientsByUid, clientsById, plansMap, inboundsMap]);
 
   const pendingOrders = orders
     .filter((o) => o.status === "pending")
@@ -367,8 +429,8 @@ function AdminOrdersContent({
                     setConfirming({ uid: order.id, action })
                   }
                   onCancelConfirm={() => setConfirming(null)}
-                  onConfirmDecision={(action) =>
-                    handleDecision(order.id, action)
+                  onConfirmDecision={(action, reason) =>
+                    handleDecision(order.id, action, reason)
                   }
                 />
               ))}

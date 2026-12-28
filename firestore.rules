@@ -184,11 +184,21 @@ service cloud.firestore {
              data.updatedAt == request.time;
     }
 
+    function isValidPushToken(data, uid) {
+      return hasExactFields(data, ['uid', 'token', 'updatedAt']) &&
+             data.uid is string &&
+             data.uid == uid &&
+             data.token is string &&
+             data.token.size() >= 20 &&
+             data.token.size() <= 512 &&
+             data.updatedAt == request.time;
+    }
+
     function isValidClientAdminUpdate(data) {
       return data.diff(resource.data).affectedKeys().hasOnly(['phone', 'planId', 'devices', 'limit', 'expiry', 'paidUntil', 'manualOverride', 'pendingPanelSync', 'updatedAt']) &&
              (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
              (!('planId' in data) || (data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 128)) &&
-             (!('devices' in data) || (data.devices is int && (data.devices == 1 || data.devices == 2))) &&
+             (!('devices' in data) || (data.devices is int && (data.devices == 1 || data.devices == 2 || data.devices == 3))) &&
              (!('limit' in data) || (data.limit is int && data.limit >= 0)) &&
              (!('expiry' in data) || (data.expiry is int && data.expiry >= 0)) &&
              (!('paidUntil' in data) || (data.paidUntil is int && data.paidUntil >= 0)) &&
@@ -205,7 +215,7 @@ service cloud.firestore {
              data.planId.size() >= 1 &&
              data.planId.size() <= 128 &&
              data.devices is int &&
-             (data.devices == 1 || data.devices == 2) &&
+             (data.devices == 1 || data.devices == 2 || data.devices == 3) &&
              data.limit is int &&
              data.limit >= 0 &&
              data.expiry is int &&
@@ -213,6 +223,33 @@ service cloud.firestore {
              data.manualOverride is bool &&
              data.status == 'pending' &&
              data.updatedAt == request.time;
+    }
+
+    function isValidClientDeletionPayload(data, clientId, expectedRequester) {
+      return hasExactFields(data, ['clientId', 'uid', 'xuiName', 'requestedBy', 'status', 'createdAt']) &&
+             data.clientId is string &&
+             data.clientId == clientId &&
+             data.uid is string &&
+             data.uid.size() >= 1 &&
+             data.uid.size() <= 128 &&
+             data.xuiName is string &&
+             data.xuiName.size() <= 128 &&
+             data.requestedBy == expectedRequester &&
+             data.status == 'pending' &&
+             data.createdAt == request.time;
+    }
+
+    function isExpiredClientDoc(clientData) {
+      return (('paidUntil' in clientData && clientData.paidUntil is int && clientData.paidUntil > 0 && clientData.paidUntil <= request.time.toMillis()) ||
+              ('expiry' in clientData && clientData.expiry is int && clientData.expiry > 0 && clientData.expiry <= request.time.toMillis()));
+    }
+
+    function isValidOwnerExpiredDeletion(data, clientId) {
+      return isValidClientDeletionPayload(data, clientId, 'user') &&
+             data.uid == request.auth.uid &&
+             exists(/databases/$(database)/documents/clients/$(clientId)) &&
+             (clientId == request.auth.uid || get(/databases/$(database)/documents/clients/$(clientId)).data.uid == request.auth.uid) &&
+             isExpiredClientDoc(get(/databases/$(database)/documents/clients/$(clientId)).data);
     }
 
     function isValidInboundAdminUpdate(data) {
@@ -267,7 +304,7 @@ service cloud.firestore {
              data.months >= 1 &&
              data.months <= 3 &&
              data.devices is int &&
-             (data.devices == 1 || data.devices == 2) &&
+             (data.devices == 1 || data.devices == 2 || data.devices == 3) &&
              data.planId is string &&
              data.planId.size() > 0 &&
              data.planId.size() <= 128 &&
@@ -295,7 +332,7 @@ service cloud.firestore {
              data.months >= 1 &&
              data.months <= 3 &&
              data.devices is int &&
-             (data.devices == 1 || data.devices == 2) &&
+             (data.devices == 1 || data.devices == 2 || data.devices == 3) &&
              data.planId is string &&
              data.planId.size() > 0 &&
              data.planId.size() <= 128 &&
@@ -390,6 +427,13 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /pushTokens/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if false;
+      allow create, update: if isOwner(uid) && isValidPushToken(request.resource.data, uid);
+      allow delete: if isOwner(uid);
+    }
+
     match /clients/{clientId} {
       allow get: if isAdmin() ||
                     (isAuthenticated() &&
@@ -404,6 +448,15 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create, update: if isAdmin() && isValidAdminClientEdit(request.resource.data, clientId);
       allow delete: if false;
+    }
+
+    match /clientDeletions/{clientId} {
+      allow get: if isAdmin() ||
+                    (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow list: if isAdmin();
+      allow create: if (isAdmin() && isValidClientDeletionPayload(request.resource.data, clientId, 'admin')) ||
+                       (isAuthenticated() && isValidOwnerExpiredDeletion(request.resource.data, clientId));
+      allow update, delete: if false;
     }
 
     match /serverStats/{monthId} {
@@ -431,7 +484,13 @@ service cloud.firestore {
       allow update: if isAdmin() &&
                        resource.data.status == 'pending' &&
                        request.resource.data.status in ['approved', 'rejected'] &&
-                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'rejectedAt', 'rejectionReason']) &&
+                       (!('rejectedAt' in request.resource.data.diff(resource.data).affectedKeys()) ||
+                        (request.resource.data.status == 'rejected' && request.resource.data.rejectedAt == request.time)) &&
+                       (!('rejectionReason' in request.resource.data.diff(resource.data).affectedKeys()) ||
+                        (request.resource.data.status == 'rejected' &&
+                         request.resource.data.rejectionReason is string &&
+                         request.resource.data.rejectionReason.size() <= 300));
       allow delete: if false;
     }
 

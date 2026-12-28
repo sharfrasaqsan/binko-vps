@@ -122,6 +122,35 @@ export function createXuiClient({
       return res.json;
     },
 
+    async deleteClient(email, inboundId, uuid) {
+      const res = await request(
+        "POST",
+        `/panel/api/clients/delete/${encodeURIComponent(email)}`
+      );
+      if (res.ok && res.json?.success) {
+        return res.json;
+      }
+      if (res.status === 404 && inboundId && uuid) {
+        const fallback = await request(
+          "POST",
+          `/panel/api/inbounds/${inboundId}/delClient/${encodeURIComponent(uuid)}`
+        );
+        if (fallback.ok && fallback.json?.success) {
+          return fallback.json;
+        }
+        if (fallback.status === 404) {
+          return { success: true, alreadyDeleted: true };
+        }
+        const fbMsg = fallback.json?.msg || `HTTP ${fallback.status}`;
+        throw new Error(`Failed to delete client ${email}: ${fbMsg}`);
+      }
+      if (res.status === 404) {
+        return { success: true, alreadyDeleted: true };
+      }
+      const msg = res.json?.msg || `HTTP ${res.status}`;
+      throw new Error(`Failed to delete client ${email}: ${msg}`);
+    },
+
     async getClientLinks(email) {
       const res = await request(
         "GET",
@@ -309,7 +338,8 @@ export async function processApprovedOrders({
     const clientDocId = targetClientId || orderId;
     const planId = orderData?.planId;
     const months = orderData?.months;
-    const devices = orderData?.devices === 2 ? 2 : 1;
+    const devices =
+      orderData?.devices === 3 ? 3 : orderData?.devices === 2 ? 2 : 1;
     let resolvedAmount = null;
     let resolvedClientName = null;
 
@@ -346,7 +376,7 @@ export async function processApprovedOrders({
         throw new Error(`Missing price for plan "${planId}" (${months} months)`);
       }
 
-      const amount = basePrice + (devices === 2 ? extraDevicePrice * months : 0);
+      const amount = basePrice + (devices === 3 ? extraDevicePrice * months : 0);
       resolvedAmount = amount;
 
       const clientRef = db.collection("clients").doc(clientDocId);
@@ -762,7 +792,8 @@ export async function processAdminClientEdits({
         typeof editData.planId === "string" && editData.planId.trim()
           ? editData.planId.trim()
           : clientData.planId || "p150";
-      const devices = editData.devices === 2 ? 2 : 1;
+      const devices =
+        editData.devices === 3 ? 3 : editData.devices === 2 ? 2 : 1;
       const limit =
         typeof editData.limit === "number" && editData.limit >= 0
           ? editData.limit
@@ -833,6 +864,78 @@ export async function processAdminClientEdits({
   return { applied, failed };
 }
 
+export async function processClientDeletions({
+  db,
+  xui,
+  dryRun = false,
+  serverTimestamp = () => FieldValue.serverTimestamp(),
+  log = console,
+}) {
+  const snap = await db
+    .collection("clientDeletions")
+    .where("status", "==", "pending")
+    .get();
+
+  let deleted = 0;
+  let failed = 0;
+
+  for (const delDoc of snap.docs) {
+    const clientId = delDoc.id;
+    const delData = delDoc.data() || {};
+    try {
+      const clientRef = db.collection("clients").doc(clientId);
+      const clientSnap = await clientRef.get();
+      const clientData = clientSnap.exists ? clientSnap.data() : null;
+      const xuiName =
+        (typeof clientData?.xuiName === "string" && clientData.xuiName.trim()) ||
+        (typeof delData.xuiName === "string" && delData.xuiName.trim()) ||
+        "";
+      const inboundId =
+        typeof clientData?.inboundId === "number" ? clientData.inboundId : null;
+
+      if (dryRun) {
+        log.log(`[dry-run] clientDeletions/${clientId}: delete ${xuiName || clientId}`);
+        deleted += 1;
+        continue;
+      }
+
+      if (xuiName && typeof xui.deleteClient === "function") {
+        const remote =
+          typeof xui.getClient === "function"
+            ? await xui.getClient(xuiName).catch(() => null)
+            : null;
+        if (remote || inboundId) {
+          await xui.deleteClient(xuiName, inboundId, remote?.id);
+        }
+      }
+
+      if (clientSnap.exists) {
+        await clientRef.delete();
+      }
+      await delDoc.ref.set(
+        {
+          status: "completed",
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      log.log(`Deleted client ${clientId} (${xuiName || "no xuiName"})`);
+      deleted += 1;
+    } catch (err) {
+      failed += 1;
+      const message = err instanceof Error ? err.message : String(err);
+      log.error(`Failed clientDeletions/${clientId}: ${message}`);
+      if (!dryRun) {
+        await delDoc.ref
+          .set({ status: "failed", error: message }, { merge: true })
+          .catch(() => {});
+      }
+    }
+  }
+
+  return { deleted, failed };
+}
+
 function initFirebase(credentialsPath) {
   const serviceAccount = JSON.parse(readFileSync(credentialsPath, "utf8"));
   const app =
@@ -881,19 +984,36 @@ async function main() {
     dryRun,
   });
 
+  const deleteResult = await processClientDeletions({
+    db,
+    xui,
+    dryRun,
+  });
+
   const editResult = await processAdminClientEdits({
     db,
     xui,
     dryRun,
   });
 
+  if (!dryRun) {
+    await db
+      .collection("serverStats")
+      .doc("health")
+      .set({ lastProvisionAt: FieldValue.serverTimestamp() }, { merge: true })
+      .catch(() => {});
+  }
+
   console.log(
-    `Done. orders=${orderResult.processed} resets=${resetResult.resetCount} edits=${editResult.applied} failed=${
-      orderResult.failed + resetResult.failed + editResult.failed
+    `Done. orders=${orderResult.processed} resets=${resetResult.resetCount} deletions=${deleteResult.deleted} edits=${editResult.applied} failed=${
+      orderResult.failed + resetResult.failed + deleteResult.failed + editResult.failed
     }${dryRun ? " (dry-run)" : ""}`
   );
 
-  if (orderResult.failed + resetResult.failed + editResult.failed > 0) {
+  if (
+    orderResult.failed + resetResult.failed + deleteResult.failed + editResult.failed >
+    0
+  ) {
     process.exitCode = 1;
   }
 }

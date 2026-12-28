@@ -87,17 +87,6 @@ function mapManualStatusToStage(status: LeadStatus): PipelineStage {
   }
 }
 
-function mapStageToManualStatus(stage: PipelineStage): LeadStatus {
-  switch (stage) {
-    case "won":
-      return "converted";
-    case "lost":
-      return "lost";
-    default:
-      return "new";
-  }
-}
-
 function formatMsDate(ms: number): string {
   if (!ms) return "—";
   return new Intl.DateTimeFormat(undefined, {
@@ -124,17 +113,12 @@ function AdminLeadsContent() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
   const [filterStage, setFilterStage] = useState<PipelineStage | "all">("all");
   const [filterYear, setFilterYear] = useState<string>("all");
   const [filterMonth, setFilterMonth] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [draggedKey, setDraggedKey] = useState<string | null>(null);
-  const [dragOverStage, setDragOverStage] = useState<PipelineStage | null>(
-    null
-  );
   const [tablePage, setTablePage] = useState(0);
 
   useEffect(() => {
@@ -433,30 +417,6 @@ function AdminLeadsContent() {
     }
   }
 
-  async function handleManualStageChange(
-    lead: LeadDoc,
-    nextStage: PipelineStage
-  ) {
-    setError(null);
-    setBusyId(lead.id);
-    try {
-      const db = getFirebaseDb();
-      await updateDoc(doc(db, "leads", lead.id), {
-        name: lead.name,
-        contact: lead.contact,
-        source: lead.source ?? "",
-        status: mapStageToManualStatus(nextStage),
-        notes: lead.notes ?? "",
-        createdAt: lead.createdAt ?? serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } catch {
-      setError("Could not update lead status.");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
   async function handleDelete(id: string) {
     setError(null);
     setBusyId(id);
@@ -586,35 +546,6 @@ function AdminLeadsContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="Leads view mode"
-            className="inline-flex rounded-xl border border-border bg-surface-subtle p-1 text-xs"
-          >
-            <button
-              type="button"
-              onClick={() => setViewMode("kanban")}
-              className={`rounded-lg px-3 py-1.5 font-medium transition-colors motion-reduce:transition-none ${
-                viewMode === "kanban"
-                  ? "bg-surface text-foreground shadow-sm"
-                  : "text-muted hover:text-foreground"
-              }`}
-            >
-              Kanban
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("table")}
-              className={`rounded-lg px-3 py-1.5 font-medium transition-colors motion-reduce:transition-none ${
-                viewMode === "table"
-                  ? "bg-surface text-foreground shadow-sm"
-                  : "text-muted hover:text-foreground"
-              }`}
-            >
-              Table
-            </button>
-          </div>
-
           <button
             type="button"
             onClick={() => {
@@ -628,9 +559,8 @@ function AdminLeadsContent() {
         </div>
       </div>
 
-      {/* Stage Filter Pills (Table View) */}
-      {viewMode === "table" && (
-        <div className="flex flex-wrap gap-1.5">
+      {/* Stage Filter Pills */}
+      <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -668,7 +598,6 @@ function AdminLeadsContent() {
             );
           })}
         </div>
-      )}
 
       {/* Add / Edit Manual Lead Form */}
       {showForm && (
@@ -779,158 +708,13 @@ function AdminLeadsContent() {
       {/* Leads View */}
       {loading ? (
         <ListSkeleton count={4} columns={2} />
-      ) : viewMode === "kanban" ? (
-        <div className="grid grid-flow-col auto-cols-[260px] gap-3 overflow-x-auto pb-2 xl:grid-flow-row xl:grid-cols-5">
-          {PIPELINE_STAGES.map((col) => {
-            const colItems = baseFiltered.filter(
-              (item) => item.stage === col.value
-            );
-            const isDropTarget = dragOverStage === col.value;
-
-            return (
-              <section
-                key={col.value}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragOverStage(col.value);
-                }}
-                onDragLeave={() => setDragOverStage(null)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragOverStage(null);
-                  const droppedKey =
-                    e.dataTransfer.getData("text/plain") || draggedKey;
-                  setDraggedKey(null);
-                  const item = pipelineItems.find((i) => i.key === droppedKey);
-                  if (item?.manualLead && item.stage !== col.value) {
-                    void handleManualStageChange(item.manualLead, col.value);
-                  }
-                }}
-                className={`flex min-h-[260px] flex-col rounded-2xl border p-3 transition-colors ${
-                  isDropTarget
-                    ? "border-brand bg-brand-soft/20"
-                    : "border-border bg-surface-subtle/60"
-                }`}
-              >
-                <div className="mb-3 flex items-center justify-between gap-2 px-1">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${stageBadgeClass(
-                      col.value
-                    )}`}
-                  >
-                    {col.label}
-                  </span>
-                  <span className="text-xs font-medium text-muted">
-                    {colItems.length}
-                  </span>
-                </div>
-
-                <div className="flex flex-1 flex-col gap-2.5">
-                  {colItems.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-[11px] text-muted">
-                      No leads
-                    </p>
-                  ) : (
-                    colItems.map((item) => (
-                      <article
-                        key={item.key}
-                        draggable={item.kind === "manual"}
-                        onDragStart={(e) => {
-                          if (item.kind !== "manual") return;
-                          setDraggedKey(item.key);
-                          e.dataTransfer.setData("text/plain", item.key);
-                        }}
-                        onDragEnd={() => {
-                          setDraggedKey(null);
-                          setDragOverStage(null);
-                        }}
-                        className={`rounded-xl border border-border bg-surface p-3 text-xs shadow-sm ${
-                          item.kind === "manual"
-                            ? "cursor-grab active:cursor-grabbing"
-                            : ""
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="truncate text-sm font-semibold text-foreground">
-                            {item.name}
-                          </p>
-                          <span className="shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-muted">
-                            {item.kind === "customer" ? "Auto" : "Manual"}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate text-muted">
-                          {item.contact}
-                        </p>
-                        {item.notes && (
-                          <p className="mt-1.5 line-clamp-2 whitespace-pre-wrap rounded-lg bg-surface-subtle p-2 text-[11px] text-muted">
-                            {item.notes}
-                          </p>
-                        )}
-                        <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-border pt-2 text-[11px]">
-                          <span className="text-muted">
-                            {formatMsDate(item.activityMs)}
-                          </span>
-                          {item.kind === "customer" ? (
-                            item.hasClientDoc && item.uid ? (
-                              <Link
-                                href={`/admin/clients/${encodeURIComponent(
-                                  item.uid
-                                )}`}
-                                className="font-medium text-brand-text hover:underline"
-                              >
-                                Profile →
-                              </Link>
-                            ) : (
-                              <span className="text-muted">{item.source}</span>
-                            )
-                          ) : item.manualLead ? (
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => startEdit(item.manualLead!)}
-                                className="rounded-lg border border-border px-2 py-0.5 font-medium text-foreground hover:bg-surface-subtle"
-                              >
-                                Edit
-                              </button>
-                              {confirmDeleteId === item.manualLead.id ? (
-                                <button
-                                  type="button"
-                                  disabled={busyId === item.manualLead.id}
-                                  onClick={() =>
-                                    handleDelete(item.manualLead!.id)
-                                  }
-                                  className="rounded-lg bg-danger px-2 py-0.5 font-medium text-white"
-                                >
-                                  Confirm
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setConfirmDeleteId(item.manualLead!.id)
-                                  }
-                                  className="rounded-lg border border-danger/30 px-2 py-0.5 font-medium text-danger-text hover:bg-danger-soft"
-                                >
-                                  Del
-                                </button>
-                              )}
-                            </div>
-                          ) : null}
-                        </div>
-                      </article>
-                    ))
-                  )}
-                </div>
-              </section>
-            );
-          })}
-        </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
           No matching customers or leads found.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-sm">
+        <>
+          <div className="hidden overflow-x-auto rounded-2xl border border-border bg-surface shadow-sm md:block">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-border bg-surface-subtle text-[11px] uppercase tracking-wider text-muted">
@@ -1037,8 +821,86 @@ function AdminLeadsContent() {
             </tbody>
           </table>
         </div>
+
+          {/* Mobile cards */}
+          <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-sm md:hidden">
+            {filtered
+              .slice(safeTablePage * 15, (safeTablePage + 1) * 15)
+              .map((item) => (
+                <div key={item.key} className="space-y-2 p-4 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-foreground">
+                        {item.name}
+                      </p>
+                      <p className="truncate text-muted">{item.contact}</p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${stageBadgeClass(
+                        item.stage
+                      )}`}
+                    >
+                      {PIPELINE_STAGES.find((s) => s.value === item.stage)
+                        ?.label ?? item.stage}
+                    </span>
+                  </div>
+                  {item.notes && (
+                    <p className="text-muted">{item.notes}</p>
+                  )}
+                  <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-muted">
+                    <span>
+                      {item.kind === "customer" ? "Auto" : "Manual"} ·{" "}
+                      {formatMsDate(item.activityMs)}
+                    </span>
+                    {item.kind === "customer" ? (
+                      item.hasClientDoc && item.uid ? (
+                        <Link
+                          href={`/admin/clients/${encodeURIComponent(
+                            item.uid
+                          )}`}
+                          className="font-medium text-brand-text hover:underline"
+                        >
+                          Profile →
+                        </Link>
+                      ) : null
+                    ) : item.manualLead ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(item.manualLead!)}
+                          className="rounded-lg border border-border px-2.5 py-1 font-medium text-foreground"
+                        >
+                          Edit
+                        </button>
+                        {confirmDeleteId === item.manualLead.id ? (
+                          <button
+                            type="button"
+                            disabled={busyId === item.manualLead.id}
+                            onClick={() => handleDelete(item.manualLead!.id)}
+                            className="rounded-lg bg-danger px-2.5 py-1 font-medium text-white"
+                          >
+                            Confirm
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDeleteId(item.manualLead!.id)
+                            }
+                            className="rounded-lg border border-danger/30 px-2.5 py-1 font-medium text-danger-text"
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+          </div>
+        </>
       )}
-      {!loading && viewMode === "table" && (
+      {!loading && (
         <PaginationControls
           page={safeTablePage}
           totalPages={totalTablePages}

@@ -21,6 +21,7 @@ export interface ClientRecord {
   limit?: number;
   expiry?: number;
   periodStart?: number;
+  serverMissing?: boolean;
   updatedAt?: Timestamp | null;
 }
 

@@ -50,7 +50,7 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
   );
   const [selectedPlanId, setSelectedPlanId] = useState<string>("");
   const [months, setMonths] = useState<1 | 2 | 3>(1);
-  const [devices, setDevices] = useState<1 | 2>(1);
+  const [devices, setDevices] = useState<1 | 2 | 3>(2);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -200,8 +200,10 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
   const effectivePlanId = isLockedRenewal
     ? (selectedClientRecord?.planId ?? selectedPlanId)
     : selectedPlanId;
-  const effectiveDevices: 1 | 2 = isLockedRenewal
-    ? selectedClientRecord?.devices === 2
+  const effectiveDevices: 1 | 2 | 3 = isLockedRenewal
+    ? selectedClientRecord?.devices === 3
+      ? 3
+      : selectedClientRecord?.devices === 2
       ? 2
       : 1
     : devices;
@@ -427,12 +429,15 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
                 value={effectiveDevices}
                 disabled={isLockedRenewal}
                 onChange={(e) =>
-                  setDevices(Number(e.target.value) as 1 | 2)
+                  setDevices(Number(e.target.value) as 1 | 2 | 3)
                 }
                 className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-foreground focus:outline-none disabled:opacity-50"
               >
-                <option value={1}>1 connection</option>
-                <option value={2}>2 connections</option>
+                {isLockedRenewal && effectiveDevices === 1 && (
+                  <option value={1}>1 connection</option>
+                )}
+                <option value={2}>2 connections (Default)</option>
+                <option value={3}>3 connections (+1 extra)</option>
               </select>
             </div>
           </div>

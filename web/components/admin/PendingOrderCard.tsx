@@ -1,8 +1,19 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
 import {
   formatAdminDate,
   type AdminOrderDoc,
 } from "@/components/admin/types";
 import { formatPlanName } from "@/components/plans/types";
+
+const REJECT_PRESETS = [
+  "Slip unclear / unreadable",
+  "Wrong transfer amount",
+  "Duplicate order",
+  "Payment not received",
+];
 
 interface PendingOrderCardProps {
   order: AdminOrderDoc;
@@ -12,7 +23,10 @@ interface PendingOrderCardProps {
   onViewSlip: () => void;
   onStartConfirm: (action: "approved" | "rejected") => void;
   onCancelConfirm: () => void;
-  onConfirmDecision: (action: "approved" | "rejected") => void;
+  onConfirmDecision: (
+    action: "approved" | "rejected",
+    rejectionReason?: string
+  ) => void;
 }
 
 export function PendingOrderCard({
@@ -25,11 +39,17 @@ export function PendingOrderCard({
   onCancelConfirm,
   onConfirmDecision,
 }: PendingOrderCardProps) {
-  const connections = order.devices === 2 ? 2 : 1;
+  const [rejectReason, setRejectReason] = useState("");
+  const connections = order.devices === 3 ? 3 : order.devices === 2 ? 2 : 1;
   const durationLabel =
     typeof order.months === "number"
       ? `${order.months} ${order.months === 1 ? "month" : "months"}`
       : "—";
+  const clientHref = order.targetClientId
+    ? `/admin/clients/${order.targetClientId}`
+    : order.uid
+    ? `/admin/clients/${order.uid}`
+    : null;
 
   return (
     <article className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
@@ -41,11 +61,17 @@ export function PendingOrderCard({
               {order.customerName || "Unknown customer"}
             </h3>
             <span className="shrink-0 rounded-full bg-amber-soft px-2.5 py-0.5 text-[11px] font-medium text-amber-text">
-              {order.targetClientId ? "Renewal" : "New connection"}
+              {order.targetClientId
+                ? order.targetXuiName
+                  ? `Renewal · ${order.targetXuiName}`
+                  : "Renewal"
+                : "New connection"}
             </span>
           </div>
           <p className="mt-0.5 truncate text-xs text-muted">
-            {order.customerEmail || order.id}
+            {[order.customerEmail, order.customerPhone]
+              .filter(Boolean)
+              .join(" · ") || order.id}
           </p>
         </div>
 
@@ -60,7 +86,7 @@ export function PendingOrderCard({
       </div>
 
       {/* Order specs */}
-      <dl className="mt-3.5 grid grid-cols-3 gap-2 rounded-xl bg-surface-subtle/70 px-3 py-2.5 text-xs">
+      <dl className="mt-3.5 grid grid-cols-2 gap-2 rounded-xl bg-surface-subtle/70 px-3 py-2.5 text-xs sm:grid-cols-4">
         <div className="min-w-0">
           <dt className="text-[11px] text-muted">Plan</dt>
           <dd className="mt-0.5 truncate font-semibold text-foreground">
@@ -79,7 +105,48 @@ export function PendingOrderCard({
             {connections} {connections === 1 ? "device" : "devices"}
           </dd>
         </div>
+        <div className="min-w-0">
+          <dt className="text-[11px] text-muted">Server</dt>
+          <dd className="mt-0.5 truncate font-semibold text-foreground">
+            {order.inboundName ||
+              (typeof order.inboundId === "number"
+                ? `Inbound #${order.inboundId}`
+                : "Default")}
+          </dd>
+        </div>
       </dl>
+
+      {confirmAction === "rejected" && (
+        <div className="mt-3 space-y-2 rounded-xl border border-danger/30 bg-danger-soft/30 p-3">
+          <p className="text-[11px] font-semibold text-danger-text">
+            Rejection reason (shown to customer for 5 minutes):
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {REJECT_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setRejectReason(preset)}
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                  rejectReason === preset
+                    ? "border-danger bg-danger text-white"
+                    : "border-border bg-surface text-muted hover:text-foreground"
+                }`}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+          <input
+            type="text"
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="Optional custom reason..."
+            maxLength={300}
+            className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted focus:border-danger focus:outline-none"
+          />
+        </div>
+      )}
 
       {/* Footer: Payment ref + Actions */}
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -100,6 +167,14 @@ export function PendingOrderCard({
               {isSlipLoading ? "Opening slip..." : "View slip"}
             </button>
           )}
+          {clientHref && (
+            <Link
+              href={clientHref}
+              className="rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground"
+            >
+              Client →
+            </Link>
+          )}
         </div>
 
         {confirmAction ? (
@@ -107,7 +182,12 @@ export function PendingOrderCard({
             <button
               type="button"
               disabled={isBusy}
-              onClick={() => onConfirmDecision(confirmAction)}
+              onClick={() =>
+                onConfirmDecision(
+                  confirmAction,
+                  confirmAction === "rejected" ? rejectReason : undefined
+                )
+              }
               className={`rounded-xl px-4 py-2 text-xs font-semibold text-white transition-opacity disabled:opacity-60 motion-reduce:transition-none ${
                 confirmAction === "approved"
                   ? "bg-teal hover:opacity-90"
@@ -123,7 +203,10 @@ export function PendingOrderCard({
             <button
               type="button"
               disabled={isBusy}
-              onClick={onCancelConfirm}
+              onClick={() => {
+                setRejectReason("");
+                onCancelConfirm();
+              }}
               className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground hover:bg-surface-subtle"
             >
               Cancel

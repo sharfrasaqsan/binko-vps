@@ -4,9 +4,13 @@ export interface AdminOrderDoc {
   id: string;
   uid?: string;
   targetClientId?: string;
+  targetXuiName?: string;
   clientId?: string;
+  inboundId?: number;
+  inboundName?: string;
   customerName?: string;
   customerEmail?: string;
+  customerPhone?: string;
   planId?: string;
   months?: number;
   devices?: number;
@@ -15,6 +19,8 @@ export interface AdminOrderDoc {
   slipPublicId?: string;
   status?: string;
   error?: string;
+  rejectionReason?: string;
+  rejectedAt?: Timestamp | null;
   createdAt?: Timestamp | null;
   completedAt?: Timestamp | null;
 }
@@ -38,6 +44,7 @@ export interface AdminClientDoc {
   expiry?: number;
   periodStart?: number;
   manualOverride?: boolean;
+  serverMissing?: boolean;
   updatedAt?: Timestamp | null;
 }
 

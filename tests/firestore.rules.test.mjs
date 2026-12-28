@@ -157,6 +157,30 @@ describe("Firestore security rules", () => {
     await testEnv.cleanup();
   });
 
+  describe("pushTokens/{uid}", () => {
+    it("allows owner to register and delete their own push token and denies cross-user access", async () => {
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+      const bobDb = testEnv.authenticatedContext("bob").firestore();
+
+      await assertSucceeds(
+        setDoc(doc(aliceDb, "pushTokens", "alice"), {
+          uid: "alice",
+          token: "fcm_token_example_1234567890",
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        setDoc(doc(bobDb, "pushTokens", "alice"), {
+          uid: "alice",
+          token: "fcm_token_example_1234567890",
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(getDoc(doc(bobDb, "pushTokens", "alice")));
+      await assertSucceeds(deleteDoc(doc(aliceDb, "pushTokens", "alice")));
+    });
+  });
+
   describe("users/{uid}", () => {
     it("allows owner to create, read, and update their own profile with valid name, phone, and updatedAt", async () => {
       const aliceDb = testEnv.authenticatedContext("alice").firestore();
@@ -551,7 +575,7 @@ describe("Firestore security rules", () => {
         updateDoc(doc(adminDb, "clients", "alice"), { xuiName: "hacked" })
       );
       await assertFails(
-        updateDoc(doc(adminDb, "clients", "alice"), { devices: 3 })
+        updateDoc(doc(adminDb, "clients", "alice"), { devices: 4 })
       );
       await assertFails(
         updateDoc(doc(adminDb, "clients", "alice"), { limit: -1 })
@@ -580,6 +604,56 @@ describe("Firestore security rules", () => {
           manualOverride: false,
           status: "pending",
           updatedAt: serverTimestamp(),
+        })
+      );
+
+      // Owner cannot queue deletion for an active (unexpired) client, admin can
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), "clients", "alice_active"), {
+          uid: "alice",
+          xuiName: "alice-active",
+          expiry: Date.now() + 86_400_000,
+          paidUntil: Date.now() + 86_400_000,
+        });
+      });
+      await assertFails(
+        setDoc(doc(aliceDb, "clientDeletions", "alice_active"), {
+          clientId: "alice_active",
+          uid: "alice",
+          xuiName: "alice-active",
+          requestedBy: "user",
+          status: "pending",
+          createdAt: serverTimestamp(),
+        })
+      );
+      await assertSucceeds(
+        setDoc(doc(adminDb, "clientDeletions", "alice_active"), {
+          clientId: "alice_active",
+          uid: "alice",
+          xuiName: "alice-active",
+          requestedBy: "admin",
+          status: "pending",
+          createdAt: serverTimestamp(),
+        })
+      );
+
+      // Owner can queue deletion when client is expired
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), "clients", "alice_exp"), {
+          uid: "alice",
+          xuiName: "alice-exp",
+          expiry: 1000,
+          paidUntil: 1000,
+        });
+      });
+      await assertSucceeds(
+        setDoc(doc(aliceDb, "clientDeletions", "alice_exp"), {
+          clientId: "alice_exp",
+          uid: "alice",
+          xuiName: "alice-exp",
+          requestedBy: "user",
+          status: "pending",
+          createdAt: serverTimestamp(),
         })
       );
       await assertFails(
@@ -1200,7 +1274,7 @@ describe("Firestore security rules", () => {
       await assertFails(
         setDoc(
           doc(aliceDb, "orders", "alice"),
-          validOrderData("alice", { devices: 3 })
+          validOrderData("alice", { devices: 4 })
         )
       );
       await assertFails(

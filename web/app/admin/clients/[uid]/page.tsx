@@ -58,7 +58,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
   const [plans, setPlans] = useState<PlanDoc[]>([]);
   const [editPlanId, setEditPlanId] = useState("p150");
   const [editLimitGb, setEditLimitGb] = useState("150");
-  const [editDevices, setEditDevices] = useState<1 | 2>(1);
+  const [editDevices, setEditDevices] = useState<1 | 2 | 3>(2);
   const [editExpiryInput, setEditExpiryInput] = useState("");
   const [editManualOverride, setEditManualOverride] = useState(false);
   const [editSyncStatus, setEditSyncStatus] = useState<{
@@ -67,6 +67,9 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
   } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editSaved, setEditSaved] = useState(false);
+  const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const [revoking, setRevoking] = useState(false);
+  const [revokeStatus, setRevokeStatus] = useState<string | null>(null);
   const [historyPage, setHistoryPage] = useState(0);
   const [ticketsPage, setTicketsPage] = useState(0);
 
@@ -88,7 +91,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
               ? String(Math.round(data.limit / BYTES_PER_GB))
               : "0"
           );
-          setEditDevices(data.devices === 2 ? 2 : 1);
+          setEditDevices(data.devices === 3 ? 3 : data.devices === 2 ? 2 : 1);
           setEditExpiryInput(toLocalDatetimeInput(data.expiry));
           setEditManualOverride(Boolean(data.manualOverride));
         } else {
@@ -182,6 +185,15 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       );
     });
 
+    const unsubDel = onSnapshot(doc(db, "clientDeletions", uid), (snap) => {
+      if (snap.exists()) {
+        const d = snap.data() as { status?: string };
+        setRevokeStatus(d.status ?? null);
+      } else {
+        setRevokeStatus(null);
+      }
+    });
+
     return () => {
       unsubClient();
       unsubUser();
@@ -190,6 +202,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       unsubTickets();
       unsubPlans();
       unsubEdit();
+      unsubDel();
     };
   }, [uid]);
 
@@ -208,6 +221,28 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       setError("Could not save WhatsApp number.");
     } finally {
       setSavingPhone(false);
+    }
+  }
+
+  async function handleRevokeClient() {
+    if (!client) return;
+    setError(null);
+    setRevoking(true);
+    try {
+      const db = getFirebaseDb();
+      await setDoc(doc(db, "clientDeletions", client.id), {
+        clientId: client.id,
+        uid: client.uid || client.id,
+        xuiName: client.xuiName || "",
+        requestedBy: "admin",
+        status: "pending",
+        createdAt: serverTimestamp(),
+      });
+      setConfirmRevoke(false);
+    } catch {
+      setError("Could not queue client deletion. Check Firestore rules.");
+    } finally {
+      setRevoking(false);
     }
   }
 
@@ -387,7 +422,11 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
             <div>
               <dt className="text-muted">Connections</dt>
               <dd className="mt-1 font-semibold text-foreground">
-                {client.devices === 2 ? "2 connections" : "1 connection"}
+                {client.devices === 3
+                  ? "3 connections"
+                  : client.devices === 2
+                  ? "2 connections"
+                  : "1 connection"}
               </dd>
             </div>
             <div>
@@ -422,10 +461,10 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                   : Array.isArray(client.connectedIps)
                   ? client.connectedIps.length
                   : 0}{" "}
-                / {client.devices === 2 ? 2 : 1} ·{" "}
+                / {client.devices === 3 ? 3 : client.devices === 2 ? 2 : 1} ·{" "}
                 {Math.max(
                   0,
-                  (client.devices === 2 ? 2 : 1) -
+                  (client.devices === 3 ? 3 : client.devices === 2 ? 2 : 1) -
                     (typeof client.connectedIpCount === "number"
                       ? client.connectedIpCount
                       : Array.isArray(client.connectedIps)
@@ -566,13 +605,14 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                 <select
                   value={editDevices}
                   onChange={(e) => {
-                    setEditDevices(Number(e.target.value) as 1 | 2);
+                    setEditDevices(Number(e.target.value) as 1 | 2 | 3);
                     setEditSaved(false);
                   }}
                   className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground focus:border-foreground focus:outline-none"
                 >
                   <option value={1}>1 connection</option>
-                  <option value={2}>2 connections</option>
+                  <option value={2}>2 connections (Default)</option>
+                  <option value={3}>3 connections (+1)</option>
                 </select>
               </div>
 
@@ -622,6 +662,51 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
               </div>
             </div>
           </form>
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft/20 p-3.5 text-xs">
+            <div>
+              <p className="font-semibold text-foreground">
+                Revoke &amp; delete connection
+              </p>
+              <p className="mt-0.5 text-muted">
+                Deletes this client from 3X-UI and removes it from Firestore
+                (for mistakenly approved orders).
+              </p>
+              {revokeStatus && (
+                <p className="mt-1 font-medium text-amber-text">
+                  Deletion status: {revokeStatus}
+                </p>
+              )}
+            </div>
+            {confirmRevoke ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={revoking}
+                  onClick={handleRevokeClient}
+                  className="rounded-xl bg-danger px-3.5 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                >
+                  {revoking ? "Deleting..." : "Confirm Delete"}
+                </button>
+                <button
+                  type="button"
+                  disabled={revoking}
+                  onClick={() => setConfirmRevoke(false)}
+                  className="rounded-xl border border-border bg-surface px-3 py-1.5 font-medium text-foreground"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmRevoke(true)}
+                className="rounded-xl border border-danger/40 bg-surface px-3.5 py-1.5 font-semibold text-danger-text hover:bg-danger-soft/40"
+              >
+                Delete from server
+              </button>
+            )}
+          </div>
 
           {currentOrder && (
             <div className="mt-5 rounded-xl border border-border bg-surface-subtle p-3.5 text-xs">
@@ -673,7 +758,11 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                         <p className="text-muted">
                           {item.months ?? "—"}{" "}
                           {item.months === 1 ? "month" : "months"} ·{" "}
-                          {item.devices === 2 ? "2 connections" : "1 connection"}
+                          {item.devices === 3
+                            ? "3 connections"
+                            : item.devices === 2
+                            ? "2 connections"
+                            : "1 connection"}
                         </p>
                         <p className="text-[11px] text-muted">
                           {formatAdminDate(item.completedAt ?? item.createdAt)}

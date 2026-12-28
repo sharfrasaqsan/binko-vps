@@ -37,6 +37,9 @@ export interface OrderDoc {
   paymentReference?: string;
   status?: OrderStatus;
   error?: string;
+  rejectionReason?: string;
+  rejectedAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
   createdAt?: Timestamp | null;
 }
 
@@ -107,7 +110,12 @@ export function formatOrderSummary(
   gb?: number
 ): string {
   const resolvedGb = typeof gb === "number" ? gb : inferPlanGb(planId);
-  const connText = devices === 2 ? "2 connections" : "1 connection";
+  const connText =
+    devices === 3
+      ? "3 connections"
+      : devices === 2
+      ? "2 connections"
+      : "1 connection";
 
   if (typeof resolvedGb === "number" && typeof months === "number" && months >= 1) {
     const copy = formatPlanCopy(resolvedGb, months);
@@ -127,10 +135,10 @@ export function formatOrderSummary(
 export function computeOrderTotal(
   plan: PlanDoc | null,
   months: 1 | 2 | 3,
-  devices: 1 | 2
+  devices: 1 | 2 | 3
 ): number | undefined {
   if (!plan) return undefined;
   const basePrice = plan.prices[String(months)];
   if (typeof basePrice !== "number") return undefined;
-  return basePrice + (devices === 2 ? plan.extraDevicePrice * months : 0);
+  return basePrice + (devices === 3 ? plan.extraDevicePrice * months : 0);
 }

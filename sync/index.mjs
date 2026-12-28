@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { applicationDefault, cert, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { getMessaging } from "firebase-admin/messaging";
+import { processExpiryNotifications } from "./notify.mjs";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -286,7 +288,36 @@ function initFirestore(credentialsPath) {
   const app = initializeApp({
     credential: serviceAccount ? cert(serviceAccount) : applicationDefault(),
   });
-  return getFirestore(app);
+  return { db: getFirestore(app), messaging: getMessaging(app) };
+}
+
+export function extractLiveClientEmails(inboundsList) {
+  if (!Array.isArray(inboundsList)) return null;
+  const emails = new Set();
+  for (const inbound of inboundsList) {
+    if (Array.isArray(inbound?.clientStats)) {
+      for (const stat of inbound.clientStats) {
+        if (typeof stat?.email === "string" && stat.email.trim()) {
+          emails.add(stat.email.trim());
+        }
+      }
+    }
+    if (typeof inbound?.settings === "string" && inbound.settings.trim()) {
+      try {
+        const parsed = JSON.parse(inbound.settings);
+        if (Array.isArray(parsed?.clients)) {
+          for (const c of parsed.clients) {
+            if (typeof c?.email === "string" && c.email.trim()) {
+              emails.add(c.email.trim());
+            }
+          }
+        }
+      } catch {
+        // ignore malformed settings JSON
+      }
+    }
+  }
+  return emails;
 }
 
 async function main() {
@@ -296,7 +327,7 @@ async function main() {
   const credentialsPath = requireEnv("GOOGLE_APPLICATION_CREDENTIALS");
   const filterXuiName = process.env.XUI_NAME?.trim() || null;
 
-  const db = initFirestore(credentialsPath);
+  const { db, messaging } = initFirestore(credentialsPath);
   const snapshot = await db.collection("clients").get();
 
   const docs = snapshot.docs.filter((doc) => {
@@ -315,6 +346,19 @@ async function main() {
   let synced = 0;
   let failed = 0;
 
+  let inboundsList = null;
+  let liveClientEmails = null;
+  if (!filterXuiName) {
+    try {
+      inboundsList = await fetchInboundsList(baseUrl, basePath, token);
+      liveClientEmails = extractLiveClientEmails(inboundsList);
+    } catch (err) {
+      failed += 1;
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`Failed inbounds/list fetch: ${message}`);
+    }
+  }
+
   for (const doc of docs) {
     const xuiName = doc.get("xuiName");
     if (typeof xuiName !== "string" || !xuiName.trim()) {
@@ -322,14 +366,31 @@ async function main() {
       continue;
     }
 
+    const trimmedName = xuiName.trim();
+    if (liveClientEmails && !liveClientEmails.has(trimmedName)) {
+      if (doc.get("serverMissing") !== true) {
+        if (DRY_RUN) {
+          console.log(`[dry-run] clients/${doc.id} (${trimmedName}): serverMissing=true`);
+        } else {
+          await doc.ref.set(
+            { serverMissing: true, updatedAt: FieldValue.serverTimestamp() },
+            { merge: true }
+          );
+          console.warn(`Marked clients/${doc.id} (${trimmedName}) serverMissing=true`);
+        }
+      }
+      continue;
+    }
+
     try {
       const [traffic, ipInfo] = await Promise.all([
-        fetchClientTraffic(baseUrl, basePath, token, xuiName.trim()),
-        fetchClientIps(baseUrl, basePath, token, xuiName.trim()),
+        fetchClientTraffic(baseUrl, basePath, token, trimmedName),
+        fetchClientIps(baseUrl, basePath, token, trimmedName),
       ]);
       const payload = {
         ...traffic,
         ...(ipInfo ?? {}),
+        serverMissing: false,
       };
 
       if (DRY_RUN) {
@@ -355,15 +416,38 @@ async function main() {
     }
   }
 
-  if (!filterXuiName) {
+  if (!filterXuiName && inboundsList) {
     try {
-      const inboundsList = await fetchInboundsList(baseUrl, basePath, token);
       await syncInboundsCollection(inboundsList, db);
       await syncServerBandwidth(inboundsList, db);
     } catch (err) {
       failed += 1;
       const message = err instanceof Error ? err.message : String(err);
       console.error(`Failed inbounds/serverStats sync: ${message}`);
+    }
+  }
+
+  if (!filterXuiName) {
+    try {
+      const notifyRes = await processExpiryNotifications({
+        db,
+        messaging,
+        dryRun: DRY_RUN,
+      });
+      if (notifyRes.sent > 0) {
+        console.log(`Push notifications sent=${notifyRes.sent}`);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(`Expiry push notification warning: ${message}`);
+    }
+
+    if (!DRY_RUN) {
+      await db
+        .collection("serverStats")
+        .doc("health")
+        .set({ lastSyncAt: FieldValue.serverTimestamp() }, { merge: true })
+        .catch(() => {});
     }
   }
 

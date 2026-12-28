@@ -9,6 +9,8 @@ import {
   doc,
   onSnapshot,
   query,
+  serverTimestamp,
+  setDoc,
   where,
 } from "firebase/firestore";
 import {
@@ -18,6 +20,7 @@ import {
 } from "@/lib/firebase";
 import { AppShell } from "@/components/AppShell";
 import { MyConnectionCard } from "@/components/MyConnectionCard";
+import { PushPermissionBanner } from "@/components/PushPermissionBanner";
 import {
   OrderStatusCard,
   shouldShowClosedOrder,
@@ -50,6 +53,10 @@ export default function DashboardPage() {
   const [orderLoading, setOrderLoading] = useState(true);
   const [dismissedOrderIds, setDismissedOrderIds] = useState<string[]>([]);
   const [nowMs, setNowMs] = useState<number | null>(null);
+  const [confirmDeleteSub, setConfirmDeleteSub] = useState(false);
+  const [deletingSub, setDeletingSub] = useState(false);
+  const [deleteSubError, setDeleteSubError] = useState<string | null>(null);
+  const [deleteQueuedId, setDeleteQueuedId] = useState<string | null>(null);
 
   useEffect(() => {
     const initialId = setTimeout(() => {
@@ -98,8 +105,10 @@ export default function DashboardPage() {
 
     function mergeAndSet() {
       const map = new Map<string, ClientRecord>();
-      if (legacyDoc) map.set(legacyDoc.id, legacyDoc);
-      for (const item of queryDocs) map.set(item.id, item);
+      if (legacyDoc && !legacyDoc.serverMissing) map.set(legacyDoc.id, legacyDoc);
+      for (const item of queryDocs) {
+        if (!item.serverMissing) map.set(item.id, item);
+      }
       const list = Array.from(map.values());
       setSubscriptions(list);
       setSelectedSubId((prev) =>
@@ -188,6 +197,31 @@ export default function DashboardPage() {
     const auth = getFirebaseAuth();
     await signOut(auth);
     router.replace("/login");
+  }
+
+  async function handleDeleteExpiredConnection() {
+    if (!user || !record) return;
+    setDeleteSubError(null);
+    setDeletingSub(true);
+    try {
+      const db = getFirebaseDb();
+      await setDoc(doc(db, "clientDeletions", record.id), {
+        clientId: record.id,
+        uid: user.uid,
+        xuiName: record.xuiName || "",
+        requestedBy: "user",
+        status: "pending",
+        createdAt: serverTimestamp(),
+      });
+      setDeleteQueuedId(record.id);
+      setConfirmDeleteSub(false);
+    } catch {
+      setDeleteSubError(
+        "Could not delete this connection. Only expired connections can be deleted."
+      );
+    } finally {
+      setDeletingSub(false);
+    }
   }
 
   if (!configured) {
@@ -316,7 +350,7 @@ export default function DashboardPage() {
   const renewParams = new URLSearchParams();
   if (record?.id) renewParams.set("renewClientId", record.id);
   if (record?.planId) renewParams.set("planId", record.planId);
-  if (record?.devices === 1 || record?.devices === 2) {
+  if (record?.devices === 1 || record?.devices === 2 || record?.devices === 3) {
     renewParams.set("devices", String(record.devices));
   }
   const renewHref = renewParams.toString()
@@ -338,7 +372,11 @@ export default function DashboardPage() {
   }
   if (typeof record?.devices === "number") {
     subtitleParts.push(
-      record.devices === 2 ? "2 connections" : "1 connection"
+      record.devices === 3
+        ? "3 connections"
+        : record.devices === 2
+        ? "2 connections"
+        : "1 connection"
     );
   }
   const headerSubtitle =
@@ -455,6 +493,8 @@ export default function DashboardPage() {
         </div>
       ) : (
         <div className="space-y-8">
+          {user && <PushPermissionBanner uid={user.uid} />}
+
           {subscriptions.length > 1 && (
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
               <div className="flex flex-wrap gap-5" role="tablist">
@@ -572,7 +612,9 @@ export default function DashboardPage() {
               {docExists && !docLoading && !docError && v2rayUrl && (
                 <MyConnectionCard
                   v2rayUrl={v2rayUrl}
-                  devicesAllowed={record?.devices === 2 ? 2 : 1}
+                  devicesAllowed={
+                    record?.devices === 3 ? 3 : record?.devices === 2 ? 2 : 1
+                  }
                   connectedIps={
                     Array.isArray(record?.connectedIps)
                       ? record.connectedIps
@@ -580,6 +622,53 @@ export default function DashboardPage() {
                   }
                   connectedIpCount={record?.connectedIpCount}
                 />
+              )}
+
+              {docExists && !docLoading && !docError && record && expiryInfo.isExpired && (
+                <div className="mt-4 rounded-2xl border border-danger/30 bg-danger-soft/20 p-4 text-xs">
+                  <p className="font-semibold text-foreground">
+                    Connection expired
+                  </p>
+                  <p className="mt-1 text-muted">
+                    Delete this expired connection to free up a slot (max 3 per
+                    account).
+                  </p>
+                  {deleteSubError && (
+                    <p className="mt-2 text-danger-text">{deleteSubError}</p>
+                  )}
+                  {deleteQueuedId === record.id ? (
+                    <p className="mt-2 font-medium text-teal-text">
+                      Deletion queued — this connection will be removed shortly.
+                    </p>
+                  ) : confirmDeleteSub ? (
+                    <div className="mt-3 flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={deletingSub}
+                        onClick={handleDeleteExpiredConnection}
+                        className="rounded-xl bg-danger px-3.5 py-2 font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                      >
+                        {deletingSub ? "Deleting..." : "Confirm delete"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingSub}
+                        onClick={() => setConfirmDeleteSub(false)}
+                        className="rounded-xl border border-border bg-surface px-3 py-2 font-medium text-foreground"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteSub(true)}
+                      className="mt-3 rounded-xl border border-danger/40 bg-surface px-3.5 py-2 font-semibold text-danger-text hover:bg-danger-soft/40"
+                    >
+                      Delete expired connection
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </div>

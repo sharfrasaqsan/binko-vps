@@ -38,7 +38,12 @@ function formatOrderMeta(order: AdminOrderDoc): string {
     typeof order.months === "number"
       ? `${order.months} ${order.months === 1 ? "mo" : "mos"}`
       : null;
-  const connText = order.devices === 2 ? "2 conn" : "1 conn";
+  const connText =
+    order.devices === 3
+      ? "3 conn"
+      : order.devices === 2
+      ? "2 conn"
+      : "1 conn";
   return [durationText, connText].filter(Boolean).join(" · ");
 }
 

@@ -6,6 +6,7 @@ import {
 } from "@/components/plans/types";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
 export function isDismissibleOrderStatus(status: OrderStatus | undefined): boolean {
   return status === "completed" || status === "rejected" || status === "failed";
@@ -19,9 +20,19 @@ export function shouldShowClosedOrder(
 ): boolean {
   if (order.id && dismissedIds.includes(order.id)) return false;
   const createdMs = order.createdAt?.toMillis?.() ?? 0;
-  if (nowMs !== null && createdMs > 0 && nowMs - createdMs > SEVEN_DAYS_MS) {
+
+  if (order.status === "rejected") {
+    const rejectedMs =
+      order.rejectedAt?.toMillis?.() ??
+      order.updatedAt?.toMillis?.() ??
+      createdMs;
+    if (nowMs !== null && rejectedMs > 0 && nowMs - rejectedMs > FIVE_MINUTES_MS) {
+      return false;
+    }
+  } else if (nowMs !== null && createdMs > 0 && nowMs - createdMs > SEVEN_DAYS_MS) {
     return false;
   }
+
   const hasNewerOrder = allOrders.some(
     (other) =>
       other.id !== order.id &&
@@ -338,7 +349,7 @@ const PIPELINE_STEPS = ["Review", "Approved", "Building", "Ready"] as const;
 
 export function OrderStatusCard({ order, onDismiss }: OrderStatusCardProps) {
   const style = getOrderStatusStyle(order.status);
-  const trimmedError = order.error?.trim() ?? "";
+  const trimmedError = order.rejectionReason?.trim() || order.error?.trim() || "";
   const rejectionReason =
     order.status === "rejected"
       ? trimmedError && trimmedError !== "Rejected by owner."
