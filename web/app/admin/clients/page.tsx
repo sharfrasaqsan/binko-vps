@@ -32,6 +32,8 @@ function getClientStatus(
 
 function AdminClientsContent() {
   const [clients, setClients] = useState<AdminClientDoc[]>([]);
+  const [plansGbMap, setPlansGbMap] = useState<Record<string, number>>({});
+  const [inboundsMap, setInboundsMap] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -41,7 +43,15 @@ function AdminClientsContent() {
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const unsub = onSnapshot(
+    const ready = new Set<string>();
+    const markReady = (key: string) => {
+      ready.add(key);
+      if (ready.size >= 3) {
+        setLoading(false);
+      }
+    };
+
+    const unsubClients = onSnapshot(
       query(collection(db, "clients"), limit(500)),
       (snap) => {
         setError(null);
@@ -57,14 +67,59 @@ function AdminClientsContent() {
             )
           );
         setClients(list);
-        setLoading(false);
+        markReady("clients");
       },
       () => {
         setError("Could not load clients. Check Firestore rules.");
-        setLoading(false);
+        markReady("clients");
       }
     );
-    return () => unsub();
+
+    const unsubPlans = onSnapshot(
+      collection(db, "plans"),
+      (snap) => {
+        const map: Record<string, number> = {};
+        for (const d of snap.docs) {
+          const gb = d.data()?.gb;
+          if (typeof gb === "number") map[d.id] = gb;
+        }
+        setPlansGbMap(map);
+        markReady("plans");
+      },
+      () => markReady("plans")
+    );
+
+    const unsubInbounds = onSnapshot(
+      collection(db, "inbounds"),
+      (snap) => {
+        const map: Record<number, string> = {};
+        for (const d of snap.docs) {
+          const data = d.data() as {
+            id?: number;
+            displayName?: string;
+            xuiRemark?: string;
+            name?: string;
+          };
+          const numId = typeof data.id === "number" ? data.id : Number(d.id);
+          const label =
+            data.displayName?.trim() ||
+            data.name?.trim() ||
+            data.xuiRemark?.trim();
+          if (Number.isFinite(numId) && label) {
+            map[numId] = label;
+          }
+        }
+        setInboundsMap(map);
+        markReady("inbounds");
+      },
+      () => markReady("inbounds")
+    );
+
+    return () => {
+      unsubClients();
+      unsubPlans();
+      unsubInbounds();
+    };
   }, []);
 
   const filtered = useMemo(() => {
@@ -166,12 +221,36 @@ function AdminClientsContent() {
                   className="grid grid-cols-1 items-center gap-3 py-3.5 transition-colors hover:bg-surface-subtle/50 md:grid-cols-12 md:gap-4 motion-reduce:transition-none"
                 >
                   <div className="min-w-0 md:col-span-4">
-                    <p className="truncate text-sm font-semibold text-foreground">
-                      {client.name || client.xuiName || client.id}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate text-sm font-semibold text-foreground">
+                        {client.name || client.xuiName || client.id}
+                      </p>
+                      {client.serverMissing && (
+                        <span className="shrink-0 rounded-full bg-danger-soft px-2 py-0.5 text-[10px] font-medium text-danger-text">
+                          Missing on server
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] font-mono text-muted">
+                      {client.xuiName || client.id}
+                      {typeof client.inboundId === "number" &&
+                      inboundsMap[client.inboundId]
+                        ? ` · ${inboundsMap[client.inboundId]}`
+                        : ""}
                     </p>
                     <p className="mt-0.5 truncate text-xs text-muted">
-                      {formatPlanName(client.planId)} ·{" "}
-                      {client.devices === 2 ? "2 connections" : "1 connection"}
+                      {client.limit === 0
+                        ? "Unlimited"
+                        : formatPlanName(
+                            client.planId,
+                            client.planId ? plansGbMap[client.planId] : undefined
+                          )}{" "}
+                      ·{" "}
+                      {client.devices === 3
+                        ? "3 connections"
+                        : client.devices === 2
+                        ? "2 connections"
+                        : "1 connection"}
                     </p>
                   </div>
 

@@ -336,14 +336,14 @@ function AdminDashboardContent() {
           </span>
         </div>
       )}
-      <section className="grid grid-cols-2 divide-y divide-border border-y border-border lg:grid-cols-5 lg:divide-x lg:divide-y-0">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Link
           href="/admin/orders"
-          className="px-4 py-4 transition-colors hover:bg-surface-subtle/60 lg:pl-0 motion-reduce:transition-none"
+          className="rounded-2xl border border-border bg-surface p-4 transition-colors hover:bg-surface-subtle/60 motion-reduce:transition-none"
         >
           <p className="text-xs font-medium text-muted">Pending orders</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
-            {loading ? "—" : pendingOrders.length}
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+            {pendingOrders.length}
           </p>
           <p className="mt-1 text-[11px] text-muted">
             {attentionOrders.length > 0
@@ -354,10 +354,10 @@ function AdminDashboardContent() {
 
         <Link
           href="/admin/clients"
-          className="px-4 py-4 transition-colors hover:bg-surface-subtle/60 motion-reduce:transition-none"
+          className="rounded-2xl border border-border bg-surface p-4 transition-colors hover:bg-surface-subtle/60 motion-reduce:transition-none"
         >
           <p className="text-xs font-medium text-muted">Clients</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
             {clients.length}
           </p>
           <p className="mt-1 text-[11px] text-teal-text">
@@ -367,10 +367,10 @@ function AdminDashboardContent() {
 
         <Link
           href="/admin/tickets"
-          className="px-4 py-4 transition-colors hover:bg-surface-subtle/60 motion-reduce:transition-none"
+          className="rounded-2xl border border-border bg-surface p-4 transition-colors hover:bg-surface-subtle/60 motion-reduce:transition-none"
         >
           <p className="text-xs font-medium text-muted">Open tickets</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
             {openTickets.length}
           </p>
           <p className="mt-1 text-[11px] text-muted">
@@ -380,10 +380,10 @@ function AdminDashboardContent() {
 
         <Link
           href="/admin/leads"
-          className="px-4 py-4 transition-colors hover:bg-surface-subtle/60 motion-reduce:transition-none"
+          className="rounded-2xl border border-border bg-surface p-4 transition-colors hover:bg-surface-subtle/60 motion-reduce:transition-none"
         >
           <p className="text-xs font-medium text-muted">Active leads</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
             {activeLeads.length}
           </p>
           <p className="mt-1 text-[11px] text-muted">Pipeline</p>
@@ -391,10 +391,10 @@ function AdminDashboardContent() {
 
         <Link
           href="/admin/orders"
-          className="col-span-2 px-4 py-4 transition-colors hover:bg-surface-subtle/60 lg:col-span-1 lg:pr-0 motion-reduce:transition-none"
+          className="col-span-2 rounded-2xl border border-border bg-surface p-4 transition-colors hover:bg-surface-subtle/60 lg:col-span-1 motion-reduce:transition-none"
         >
           <p className="text-xs font-medium text-muted">Monthly revenue</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
             Rs {monthlyRevenue.toLocaleString()}
           </p>
           <p className="mt-1 text-[11px] text-teal-text">
@@ -404,9 +404,9 @@ function AdminDashboardContent() {
       </section>
 
       {/* Server Bandwidth & Expiring Soon */}
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
         {/* Server Bandwidth Meter */}
-        <section className="space-y-3">
+        <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-foreground">
@@ -460,16 +460,16 @@ function AdminDashboardContent() {
         </section>
 
         {/* Expiring Soon (Next 5 Days) */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+        <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-foreground">
               Expiring soon (next 5 days)
             </h2>
             <Link
               href="/admin/clients"
-              className="text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground"
+              className="text-xs font-medium text-brand-text hover:underline"
             >
-              All clients
+              All clients →
             </Link>
           </div>
 
@@ -478,13 +478,13 @@ function AdminDashboardContent() {
               No clients expiring in the next 5 days.
             </p>
           ) : (
-            <ul className="divide-y divide-border">
+            <ul className="space-y-2.5">
               {expiringSoon.slice(0, 6).map((client) => {
                 const phoneDigits = findClientPhone(client, userProfiles, leads);
                 return (
                   <li
                     key={client.id}
-                    className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                    className="flex items-center justify-between gap-3 rounded-xl bg-surface-subtle/60 px-3 py-2.5"
                   >
                     <div className="min-w-0">
                       <Link
@@ -524,29 +524,29 @@ function AdminDashboardContent() {
       </div>
 
       {/* Main Queues */}
-      <div className="grid grid-cols-1 gap-8 border-t border-border pt-8 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
         {/* Pending Orders Preview */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+        <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-foreground">
               Pending orders
             </h2>
             <Link
               href="/admin/orders"
-              className="text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground"
+              className="text-xs font-medium text-brand-text hover:underline"
             >
-              Open orders
+              Open orders →
             </Link>
           </div>
 
           {pendingOrders.length === 0 ? (
             <p className="text-xs text-muted">No pending orders.</p>
           ) : (
-            <ul className="divide-y divide-border">
+            <ul className="space-y-2.5">
               {pendingOrders.slice(0, 5).map((order) => (
                 <li
                   key={order.id}
-                  className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  className="flex items-start justify-between gap-3 rounded-xl bg-surface-subtle/60 p-3"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-foreground">
@@ -555,7 +555,11 @@ function AdminDashboardContent() {
                     <p className="mt-0.5 text-xs text-muted">
                       {formatPlanName(order.planId)} · {order.months ?? "—"}{" "}
                       {order.months === 1 ? "month" : "months"} ·{" "}
-                      {order.devices === 2 ? "2 conn" : "1 conn"}
+                      {order.devices === 3
+                        ? "3 conn"
+                        : order.devices === 2
+                        ? "2 conn"
+                        : "1 conn"}
                     </p>
                     <p className="mt-0.5 text-[11px] text-muted">
                       {formatAdminDate(order.createdAt)}
@@ -578,27 +582,27 @@ function AdminDashboardContent() {
         </section>
 
         {/* Open Tickets Preview */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+        <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-foreground">
               Open support tickets
             </h2>
             <Link
               href="/admin/tickets"
-              className="text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground"
+              className="text-xs font-medium text-brand-text hover:underline"
             >
-              Open inbox
+              Open inbox →
             </Link>
           </div>
 
           {openTickets.length === 0 ? (
             <p className="text-xs text-muted">No open tickets.</p>
           ) : (
-            <ul className="divide-y divide-border">
+            <ul className="space-y-2.5">
               {openTickets.slice(0, 5).map((ticket) => (
                 <li
                   key={ticket.id}
-                  className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  className="flex items-start justify-between gap-3 rounded-xl bg-surface-subtle/60 p-3"
                 >
                   <div className="min-w-0">
                     <Link
@@ -632,16 +636,16 @@ function AdminDashboardContent() {
       </div>
 
       {/* Recent Leads */}
-      <section className="space-y-3 border-t border-border pt-8">
+      <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-foreground">
             Recent leads
           </h2>
           <Link
             href="/admin/leads"
-            className="text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground"
+            className="text-xs font-medium text-brand-text hover:underline"
           >
-            Manage leads
+            Manage leads →
           </Link>
         </div>
 
@@ -650,11 +654,11 @@ function AdminDashboardContent() {
             No leads recorded yet. Add prospects in the Leads tab.
           </p>
         ) : (
-          <ul className="divide-y divide-border border-t border-border">
+          <ul className="space-y-2">
             {leads.slice(0, 6).map((lead) => (
               <li
                 key={lead.id}
-                className="flex items-center justify-between gap-4 py-2.5 text-xs"
+                className="flex items-center justify-between gap-4 rounded-xl bg-surface-subtle/60 px-3 py-2.5 text-xs"
               >
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-foreground">
