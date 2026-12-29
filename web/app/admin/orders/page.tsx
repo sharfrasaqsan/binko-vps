@@ -286,6 +286,9 @@ function AdminOrdersContent({
       const targetClient = order.targetClientId
         ? clientsById[order.targetClientId]
         : undefined;
+      const resolvedClient = order.clientId
+        ? (clientsById[order.clientId] ?? targetClient)
+        : targetClient;
       const plan = order.planId ? (plansMap[order.planId] ?? null) : null;
       const months =
         order.months === 1 || order.months === 2 || order.months === 3
@@ -329,6 +332,10 @@ function AdminOrdersContent({
       return {
         ...order,
         ...(isPersonalOrder ? { isPersonal: true } : {}),
+        ...(typeof resolvedClient?.expiry === "number" &&
+        resolvedClient.expiry > 0
+          ? { clientExpiry: resolvedClient.expiry }
+          : {}),
         ...(resolvedName ? { customerName: resolvedName } : {}),
         ...(resolvedEmail ? { customerEmail: resolvedEmail } : {}),
         ...(resolvedPhone ? { customerPhone: resolvedPhone } : {}),

@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   formatAdminDate,
+  formatAdminMsDate,
+  formatExpiryCountdown,
   type AdminOrderDoc,
 } from "@/components/admin/types";
 import { formatPlanName } from "@/components/plans/types";
@@ -61,6 +63,23 @@ export function OrderHistoryList({
 }: OrderHistoryListProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<HistoryStatusFilter>("all");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  async function handleCopyId(id: string) {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1500);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
 
   const filteredHistory = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -73,6 +92,7 @@ export function OrderHistoryList({
       const hay = [
         item.customerName,
         item.customerEmail,
+        item.paymentReference,
         item.uid,
         item.id,
         formatPlanName(item.planId, item.planGb),
@@ -170,7 +190,7 @@ export function OrderHistoryList({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter this page by customer name, email, phone, or plan..."
+            placeholder="Filter this page by customer name, email, reference, or plan..."
             aria-label="Filter order history on this page"
             className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs text-foreground placeholder:text-muted focus:border-brand focus:outline-none sm:max-w-sm"
           />
@@ -191,7 +211,7 @@ export function OrderHistoryList({
                   <tr>
                     <th className="px-4 py-3">Customer</th>
                     <th className="px-4 py-3">Plan</th>
-                    <th className="px-4 py-3">Duration & Conn</th>
+                    <th className="px-4 py-3">Reference</th>
                     <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3 text-right">Amount</th>
                     <th className="px-4 py-3 text-right">Status</th>
@@ -201,22 +221,21 @@ export function OrderHistoryList({
                   {filteredHistory.map((item) => (
                     <tr
                       key={item.id}
-                      className="transition-colors hover:bg-surface-subtle/40"
+                      title={`Order History ID: ${item.id}`}
+                      className="group transition-colors hover:bg-surface-subtle/40"
                     >
-                      <td className="max-w-[240px] px-4 py-3">
-                        <p className="truncate font-semibold text-foreground">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-foreground">
                           {item.customerName ||
                             item.customerEmail ||
                             item.targetXuiName ||
                             "Customer"}
                         </p>
-                        {(item.customerPhone ||
-                          item.customerEmail ||
+                        {((item.customerName && item.customerEmail) ||
                           item.targetXuiName ||
                           item.inboundName) && (
                           <p className="truncate text-[11px] text-muted">
                             {[
-                              item.customerPhone,
                               item.customerName ? item.customerEmail : null,
                               item.targetXuiName,
                               item.inboundName,
@@ -229,11 +248,23 @@ export function OrderHistoryList({
                       <td className="px-4 py-3 font-medium text-foreground">
                         {formatPlanName(item.planId, item.planGb)}
                       </td>
-                      <td className="px-4 py-3 text-muted">
-                        {formatOrderMeta(item)}
+                      <td className="px-4 py-3 font-mono text-[11px] text-muted">
+                        {item.paymentReference || "—"}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-muted">
-                        {formatAdminDate(item.completedAt ?? item.createdAt)}
+                        <p>{formatAdminDate(item.completedAt ?? item.createdAt)}</p>
+                        {item.clientExpiry && (
+                          <p className="mt-0.5 text-[11px] tabular-nums text-muted">
+                            Exp: {formatAdminMsDate(item.clientExpiry)}
+                            {(() => {
+                              const cd = formatExpiryCountdown(
+                                item.clientExpiry,
+                                nowMs
+                              );
+                              return cd ? ` · ${cd}` : "";
+                            })()}
+                          </p>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">
                         {item.isPersonal ? (
@@ -249,7 +280,7 @@ export function OrderHistoryList({
                           "—"
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                      <td className="relative whitespace-nowrap px-4 py-3 text-right">
                         <span
                           className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${statusPillClass(
                             item.status ?? "completed"
@@ -257,6 +288,16 @@ export function OrderHistoryList({
                         >
                           {item.status ?? "completed"}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyId(item.id)}
+                          title={`Copy Order History ID: ${item.id}`}
+                          className="absolute -top-2.5 right-3 z-10 hidden items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[10px] text-muted shadow-sm hover:text-foreground group-hover:inline-flex focus:inline-flex"
+                        >
+                          <span>
+                            {copiedId === item.id ? "Copied!" : `ID: ${item.id}`}
+                          </span>
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -278,13 +319,11 @@ export function OrderHistoryList({
                         item.targetXuiName ||
                         "Customer"}
                     </p>
-                    {(item.customerPhone ||
-                      item.customerEmail ||
+                    {((item.customerName && item.customerEmail) ||
                       item.targetXuiName ||
                       item.inboundName) && (
                       <p className="truncate text-[11px] text-muted">
                         {[
-                          item.customerPhone,
                           item.customerName ? item.customerEmail : null,
                           item.targetXuiName,
                           item.inboundName,
@@ -294,14 +333,37 @@ export function OrderHistoryList({
                       </p>
                     )}
                     <p className="mt-1.5 font-medium text-foreground">
-                      {formatPlanName(item.planId, item.planGb)}{" "}
-                      <span className="font-normal text-muted">
-                        · {formatOrderMeta(item)}
+                      {formatPlanName(item.planId, item.planGb)}
+                      {item.paymentReference && (
+                        <span className="ml-1.5 font-mono text-[11px] font-normal text-muted">
+                          · {item.paymentReference}
+                        </span>
+                      )}
+                    </p>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                      <span>
+                        {formatAdminDate(item.completedAt ?? item.createdAt)}
                       </span>
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted">
-                      {formatAdminDate(item.completedAt ?? item.createdAt)}
-                    </p>
+                      {item.clientExpiry && (
+                        <span className="tabular-nums">
+                          · Exp: {formatAdminMsDate(item.clientExpiry)}
+                          {(() => {
+                            const cd = formatExpiryCountdown(
+                              item.clientExpiry,
+                              nowMs
+                            );
+                            return cd ? ` (${cd})` : "";
+                          })()}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleCopyId(item.id)}
+                        className="rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] text-muted hover:text-foreground"
+                      >
+                        {copiedId === item.id ? "Copied!" : item.id}
+                      </button>
+                    </div>
                   </div>
                   <div className="shrink-0 text-right">
                     {item.isPersonal ? (

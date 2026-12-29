@@ -6,6 +6,7 @@ export interface AdminOrderDoc {
   targetClientId?: string;
   targetXuiName?: string;
   clientId?: string;
+  clientExpiry?: number;
   inboundId?: number;
   inboundName?: string;
   customerName?: string;
@@ -115,4 +116,31 @@ export function formatAdminMsDate(ms: number | undefined): string {
 
 export function formatBytesGb(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+}
+
+export function formatExpiryCountdown(
+  expiryMs: number | undefined | null,
+  nowMs: number
+): string | null {
+  if (!expiryMs || expiryMs <= 0 || !nowMs || nowMs <= 0) return null;
+  const diffMs = expiryMs - nowMs;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const HOUR_MS = 60 * 60 * 1000;
+  const MIN_MS = 60 * 1000;
+
+  if (diffMs <= 0) {
+    const absMs = Math.abs(diffMs);
+    const daysAgo = Math.floor(absMs / DAY_MS);
+    const hoursAgo = Math.floor((absMs % DAY_MS) / HOUR_MS);
+    if (daysAgo > 0) return `Expired ${daysAgo}d ${hoursAgo}h ago`;
+    if (hoursAgo > 0) return `Expired ${hoursAgo}h ago`;
+    return "Expired just now";
+  }
+
+  const days = Math.floor(diffMs / DAY_MS);
+  const hours = Math.floor((diffMs % DAY_MS) / HOUR_MS);
+  const mins = Math.floor((diffMs % HOUR_MS) / MIN_MS);
+  if (days > 0) return `${days}d ${hours}h left`;
+  if (hours > 0) return `${hours}h ${mins}m left`;
+  return `${Math.max(1, mins)}m left`;
 }

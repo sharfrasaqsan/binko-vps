@@ -22,6 +22,7 @@ import {
   formatAdminDate,
   formatAdminMsDate,
   formatBytesGb,
+  formatExpiryCountdown,
   type AdminClientDoc,
   type AdminOrderDoc,
   type TicketDoc,
@@ -191,7 +192,10 @@ function AdminAccountDetail({ uid }: { uid: string }) {
       })
       .catch(() => {});
 
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+
     return () => {
+      clearInterval(timer);
       unsubUser();
       unsubClients();
       unsubOrders();
@@ -269,6 +273,9 @@ function AdminAccountDetail({ uid }: { uid: string }) {
             {[userDoc?.phone, connections[0]?.email]
               .filter(Boolean)
               .join(" · ") || "Customer account"}
+          </p>
+          <p className="mt-0.5 font-mono text-[11px] text-muted select-all">
+            UID: {uid}
           </p>
         </div>
 
@@ -496,8 +503,21 @@ function AdminAccountDetail({ uid }: { uid: string }) {
                             ? "Expired"
                             : "Active"}
                         </span>
-                        <p className="mt-1 text-[11px] text-muted">
-                          {c.expiry ? formatAdminMsDate(c.expiry) : "No expiry"}
+                        <p className="mt-1 text-[11px] tabular-nums text-muted">
+                          {c.expiry ? (
+                            <>
+                              {formatAdminMsDate(c.expiry)}
+                              {(() => {
+                                const cd = formatExpiryCountdown(
+                                  c.expiry,
+                                  nowMs
+                                );
+                                return cd ? ` · ${cd}` : "";
+                              })()}
+                            </>
+                          ) : (
+                            "No expiry"
+                          )}
                         </p>
                       </div>
                     </Link>

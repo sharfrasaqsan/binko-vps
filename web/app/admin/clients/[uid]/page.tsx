@@ -23,6 +23,7 @@ import {
   formatAdminDate,
   formatAdminMsDate,
   formatBytesGb,
+  formatExpiryCountdown,
   type AdminClientDoc,
   type AdminOrderDoc,
   type TicketDoc,
@@ -72,6 +73,11 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
   const [revokeStatus, setRevokeStatus] = useState<string | null>(null);
   const [historyPage, setHistoryPage] = useState(0);
   const [ticketsPage, setTicketsPage] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const db = getFirebaseDb();
@@ -397,33 +403,151 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
 
       {/* Usage & Plan Details */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        <section className="flex flex-col items-center justify-center rounded-2xl border border-border bg-surface p-6 shadow-sm lg:col-span-5">
-          <DataGauge
-            percentLeft={percentLeft}
-            primaryLabel={isUnlimited ? formatBytesGb(used) : formatBytesGb(remainingBytes)}
-            secondaryLabel={
-              isUnlimited ? "Used (Unlimited)" : `left of ${formatBytesGb(limitBytes)}`
-            }
-            tone={tone}
-          />
-          <div className="mt-4 grid w-full grid-cols-2 gap-3 border-t border-border pt-4 text-center text-xs">
-            <div>
-              <p className="text-muted">Upload</p>
-              <p className="mt-0.5 font-semibold text-foreground">
-                {formatBytesGb(upload)}
-              </p>
+        {/* Left Column: Usage, Contact & Danger Zone */}
+        <div className="space-y-6 lg:col-span-5">
+          <section className="flex flex-col items-center justify-center rounded-2xl border border-border bg-surface p-6 shadow-sm">
+            <DataGauge
+              percentLeft={percentLeft}
+              primaryLabel={
+                isUnlimited ? formatBytesGb(used) : formatBytesGb(remainingBytes)
+              }
+              secondaryLabel={
+                isUnlimited
+                  ? "Used (Unlimited)"
+                  : `left of ${formatBytesGb(limitBytes)}`
+              }
+              tone={tone}
+            />
+            <div className="mt-4 grid w-full grid-cols-2 gap-3 border-t border-border pt-4 text-center text-xs">
+              <div>
+                <p className="text-muted">Upload</p>
+                <p className="mt-0.5 font-semibold tabular-nums text-foreground">
+                  {formatBytesGb(upload)}
+                </p>
+              </div>
+              <div>
+                <p className="text-muted">Download</p>
+                <p className="mt-0.5 font-semibold tabular-nums text-foreground">
+                  {formatBytesGb(download)}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-muted">Download</p>
-              <p className="mt-0.5 font-semibold text-foreground">
-                {formatBytesGb(download)}
-              </p>
-            </div>
-          </div>
-        </section>
+          </section>
 
-        <section className="space-y-6 rounded-2xl border border-border bg-surface p-5 shadow-sm lg:col-span-7">
-          <div>
+          <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+              Customer contact
+            </h3>
+            <form
+              onSubmit={handleSavePhone}
+              className="mt-3 flex flex-wrap items-end gap-2"
+            >
+              <div className="min-w-[180px] flex-1">
+                <label className="block text-[11px] font-medium text-muted">
+                  WhatsApp / Phone number
+                </label>
+                <input
+                  type="text"
+                  maxLength={32}
+                  value={phoneInput}
+                  onChange={(e) => {
+                    setPhoneInput(e.target.value);
+                    setPhoneSaved(false);
+                  }}
+                  placeholder="e.g. +94771234567"
+                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-1.5 text-xs text-foreground focus:border-brand focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingPhone}
+                className="rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+              >
+                {savingPhone ? "Saving..." : "Save number"}
+              </button>
+            </form>
+            {phoneSaved && (
+              <p className="mt-2 text-xs font-medium text-teal-text">Saved</p>
+            )}
+
+            {currentOrder && (
+              <div className="mt-4 rounded-xl border border-border bg-surface-subtle/60 p-3.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">
+                    Latest order ({currentOrder.status})
+                  </span>
+                  <Link
+                    href="/admin/orders"
+                    className="font-medium text-brand-text hover:underline"
+                  >
+                    Open orders →
+                  </Link>
+                </div>
+                <p className="mt-1 text-muted">
+                  {formatPlanName(
+                    currentOrder.planId,
+                    plans.find((p) => p.id === currentOrder.planId)?.gb
+                  )}{" "}
+                  · {currentOrder.months ?? "—"}{" "}
+                  {currentOrder.months === 1 ? "month" : "months"} ·{" "}
+                  {typeof currentOrder.amount === "number"
+                    ? `Rs ${currentOrder.amount}`
+                    : "—"}
+                </p>
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-danger/30 bg-danger-soft/15 p-5 text-xs shadow-sm">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-foreground">
+                  Revoke &amp; delete connection
+                </p>
+                <p className="mt-0.5 text-muted">
+                  Deletes this client from 3X-UI and removes it from Firestore.
+                </p>
+                {revokeStatus && (
+                  <p className="mt-1 font-medium text-amber-text">
+                    Deletion status: {revokeStatus}
+                  </p>
+                )}
+              </div>
+              {confirmRevoke ? (
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={revoking}
+                    onClick={handleRevokeClient}
+                    className="rounded-xl bg-danger px-3.5 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                  >
+                    {revoking ? "Deleting..." : "Confirm Delete"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={revoking}
+                    onClick={() => setConfirmRevoke(false)}
+                    className="rounded-xl border border-border bg-surface px-3 py-1.5 font-medium text-foreground"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmRevoke(true)}
+                  className="shrink-0 self-start rounded-xl border border-danger/40 bg-surface px-3.5 py-1.5 font-semibold text-danger-text hover:bg-danger-soft/40 sm:self-center"
+                >
+                  Delete from server
+                </button>
+              )}
+            </div>
+          </section>
+        </div>
+
+        {/* Right Column: Subscription Overview & Edit Form */}
+        <div className="space-y-6 lg:col-span-7">
+          <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
               Subscription &amp; connection
             </h3>
@@ -439,348 +563,262 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                       )}
                 </dd>
               </div>
-            <div>
-              <dt className="text-muted">Connections</dt>
-              <dd className="mt-1 font-semibold text-foreground">
-                {client.devices === 0
-                  ? "Unlimited"
-                  : `${client.devices === 3 ? 3 : client.devices === 2 ? 2 : 1} connection${
-                      (client.devices === 3 ? 3 : client.devices === 2 ? 2 : 1) === 1
-                        ? ""
-                        : "s"
+              <div>
+                <dt className="text-muted">Connections</dt>
+                <dd className="mt-1 font-semibold text-foreground">
+                  {client.devices === 0
+                    ? "Unlimited"
+                    : `${client.devices === 3 ? 3 : client.devices === 2 ? 2 : 1} connection${
+                        (client.devices === 3 ? 3 : client.devices === 2 ? 2 : 1) === 1
+                          ? ""
+                          : "s"
+                      }`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">Plan ends</dt>
+                <dd className="mt-1 font-semibold tabular-nums text-foreground">
+                  {client.expiry ? (
+                    <>
+                      {formatAdminMsDate(client.expiry)}
+                      {(() => {
+                        const cd = formatExpiryCountdown(client.expiry, nowMs);
+                        return cd ? (
+                          <span className="ml-1.5 text-xs font-medium text-muted">
+                            ({cd})
+                          </span>
+                        ) : null;
+                      })()}
+                    </>
+                  ) : (
+                    "No expiry"
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">Period started</dt>
+                <dd className="mt-1 font-semibold text-foreground">
+                  {formatAdminMsDate(client.periodStart)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">Connection link</dt>
+                <dd className="mt-1 font-semibold text-foreground">
+                  {client.v2rayUrl ? "Provisioned" : "Not set"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">Last synced</dt>
+                <dd className="mt-1 font-semibold text-foreground">
+                  {formatAdminDate(client.updatedAt)}
+                </dd>
+              </div>
+              <div className="col-span-2 border-t border-border pt-4 sm:col-span-3">
+                <dt className="text-muted">
+                  {(() => {
+                    const usedCount =
+                      typeof client.connectedIpCount === "number"
+                        ? client.connectedIpCount
+                        : Array.isArray(client.connectedIps)
+                        ? client.connectedIps.length
+                        : 0;
+                    if (client.devices === 0) {
+                      return `Connected IPs (${usedCount} / Unlimited)`;
+                    }
+                    const maxDevices =
+                      typeof client.devices === "number" && client.devices > 0
+                        ? client.devices
+                        : 1;
+                    const remaining = Math.max(0, maxDevices - usedCount);
+                    return `Connected IPs (${usedCount} / ${maxDevices} · ${remaining} remaining)`;
+                  })()}
+                </dt>
+                <dd className="mt-2">
+                  {Array.isArray(client.connectedIps) &&
+                  client.connectedIps.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {client.connectedIps.map((entry) => (
+                        <span
+                          key={entry}
+                          className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1 font-mono text-[11px] text-foreground"
+                        >
+                          {entry}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-muted">
+                      No active IPs recorded yet
+                    </span>
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+            <form onSubmit={handleSaveClientEdit} className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                  Edit subscription &amp; sync to 3X-UI
+                </h3>
+                {editSyncStatus?.status && (
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                      editSyncStatus.status === "applied"
+                        ? "bg-teal-soft text-teal-text"
+                        : editSyncStatus.status === "failed"
+                        ? "bg-danger-soft text-danger-text"
+                        : "bg-amber-soft text-amber-text"
                     }`}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted">Plan ends</dt>
-              <dd className="mt-1 font-semibold text-foreground">
-                {client.expiry ? formatAdminMsDate(client.expiry) : "No expiry"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted">Period started</dt>
-              <dd className="mt-1 font-semibold text-foreground">
-                {formatAdminMsDate(client.periodStart)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted">Connection link</dt>
-              <dd className="mt-1 font-semibold text-foreground">
-                {client.v2rayUrl ? "Provisioned" : "Not set"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted">Last synced</dt>
-              <dd className="mt-1 font-semibold text-foreground">
-                {formatAdminDate(client.updatedAt)}
-              </dd>
-            </div>
-            <div className="col-span-2 sm:col-span-3">
-              <dt className="text-muted">
-                {(() => {
-                  const usedCount =
-                    typeof client.connectedIpCount === "number"
-                      ? client.connectedIpCount
-                      : Array.isArray(client.connectedIps)
-                      ? client.connectedIps.length
-                      : 0;
-                  if (client.devices === 0) {
-                    return `Connected IPs (${usedCount} / Unlimited)`;
-                  }
-                  const maxDevices =
-                    typeof client.devices === "number" && client.devices > 0
-                      ? client.devices
-                      : 1;
-                  const remaining = Math.max(0, maxDevices - usedCount);
-                  return `Connected IPs (${usedCount} / ${maxDevices} · ${remaining} remaining)`;
-                })()}
-              </dt>
-              <dd className="mt-1.5">
-                {Array.isArray(client.connectedIps) &&
-                client.connectedIps.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {client.connectedIps.map((entry) => (
-                      <span
-                        key={entry}
-                        className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1 font-mono text-[11px] text-foreground"
-                      >
-                        {entry}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="text-muted">No active IPs recorded yet</span>
-                )}
-              </dd>
-            </div>
-          </dl>
-
-          <form
-            onSubmit={handleSavePhone}
-            className="mt-5 flex flex-wrap items-end gap-2 border-t border-border pt-4"
-          >
-            <div className="min-w-[200px] flex-1">
-              <label className="block text-[11px] font-medium text-muted">
-                WhatsApp / Phone number
-              </label>
-              <input
-                type="text"
-                maxLength={32}
-                value={phoneInput}
-                onChange={(e) => {
-                  setPhoneInput(e.target.value);
-                  setPhoneSaved(false);
-                }}
-                placeholder="e.g. +94771234567"
-                className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-1.5 text-xs text-foreground focus:border-brand focus:outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={savingPhone}
-              className="rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
-            >
-              {savingPhone ? "Saving..." : "Save number"}
-            </button>
-            {phoneSaved && (
-              <span className="text-xs font-medium text-teal-text">Saved</span>
-            )}
-          </form>
-
-          <form
-            onSubmit={handleSaveClientEdit}
-            className="mt-5 space-y-3 border-t border-border pt-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-semibold text-foreground">
-                Edit subscription &amp; sync to 3X-UI
-              </h4>
-              {editSyncStatus?.status && (
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                    editSyncStatus.status === "applied"
-                      ? "bg-teal-soft text-teal-text"
-                      : editSyncStatus.status === "failed"
-                      ? "bg-danger-soft text-danger-text"
-                      : "bg-amber-soft text-amber-text"
-                  }`}
-                >
-                  3X-UI sync: {editSyncStatus.status}
-                </span>
-              )}
-            </div>
-
-            {editSyncStatus?.status === "failed" && editSyncStatus.error && (
-              <p className="text-xs text-danger-text">{editSyncStatus.error}</p>
-            )}
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-[11px] font-medium text-muted">
-                  Plan
-                </label>
-                <select
-                  value={editPlanId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
-                    setEditPlanId(nextId);
-                    const matched = plans.find((p) => p.id === nextId);
-                    if (matched) setEditLimitGb(String(matched.gb));
-                    setEditSaved(false);
-                  }}
-                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground focus:border-foreground focus:outline-none"
-                >
-                  {plans.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {formatPlanName(p.id, p.gb)}
-                    </option>
-                  ))}
-                  {!plans.some((p) => p.id === editPlanId) && (
-                    <option value={editPlanId}>
-                      {formatPlanName(editPlanId)}
-                    </option>
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-muted">
-                  Data (GB, 0=Unlim)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={editLimitGb}
-                  onChange={(e) => {
-                    setEditLimitGb(e.target.value);
-                    setEditSaved(false);
-                  }}
-                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-2.5 py-1.5 text-xs tabular-nums text-foreground focus:border-foreground focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-muted">
-                  Connections
-                </label>
-                <select
-                  value={editDevices}
-                  onChange={(e) => {
-                    setEditDevices(Number(e.target.value) as 1 | 2 | 3);
-                    setEditSaved(false);
-                  }}
-                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground focus:border-foreground focus:outline-none"
-                >
-                  {(client.devices === 1 || editDevices === 1) && (
-                    <option value={1}>1 connection</option>
-                  )}
-                  <option value={2}>2 connections (Default)</option>
-                  <option value={3}>3 connections (+1)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-muted">
-                  Expiry (blank = No expiry)
-                </label>
-                <input
-                  type="datetime-local"
-                  value={editExpiryInput}
-                  onChange={(e) => {
-                    setEditExpiryInput(e.target.value);
-                    setEditSaved(false);
-                  }}
-                  className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground focus:border-foreground focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <label className="flex items-center gap-2 text-xs text-muted">
-                <input
-                  type="checkbox"
-                  checked={editManualOverride}
-                  onChange={(e) => {
-                    setEditManualOverride(e.target.checked);
-                    setEditSaved(false);
-                  }}
-                  className="h-4 w-4 rounded border-border accent-brand"
-                />
-                Skip 30-day auto-reset (keep manual quota/expiry)
-              </label>
-
-              <div className="flex items-center gap-3">
-                {editSaved && (
-                  <span className="text-xs font-medium text-teal-text">
-                    Queued for 3X-UI sync
+                  >
+                    3X-UI sync: {editSyncStatus.status}
                   </span>
                 )}
-                <button
-                  type="submit"
-                  disabled={savingEdit}
-                  className="rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 motion-reduce:transition-none"
-                >
-                  {savingEdit ? "Saving..." : "Save & sync to 3X-UI"}
-                </button>
               </div>
-            </div>
-          </form>
 
-          <div className="mt-5 flex flex-col gap-3 rounded-xl border border-danger/30 bg-danger-soft/20 p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold text-foreground">
-                Revoke &amp; delete connection
-              </p>
-              <p className="mt-0.5 text-muted">
-                Deletes this client from 3X-UI and removes it from Firestore.
-              </p>
-              {revokeStatus && (
-                <p className="mt-1 font-medium text-amber-text">
-                  Deletion status: {revokeStatus}
+              {editSyncStatus?.status === "failed" && editSyncStatus.error && (
+                <p className="text-xs text-danger-text">
+                  {editSyncStatus.error}
                 </p>
               )}
-            </div>
-            {confirmRevoke ? (
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  disabled={revoking}
-                  onClick={handleRevokeClient}
-                  className="rounded-xl bg-danger px-3.5 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-60"
-                >
-                  {revoking ? "Deleting..." : "Confirm Delete"}
-                </button>
-                <button
-                  type="button"
-                  disabled={revoking}
-                  onClick={() => setConfirmRevoke(false)}
-                  className="rounded-xl border border-border bg-surface px-3 py-1.5 font-medium text-foreground"
-                >
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmRevoke(true)}
-                className="shrink-0 self-start rounded-xl border border-danger/40 bg-surface px-3.5 py-1.5 font-semibold text-danger-text hover:bg-danger-soft/40 sm:self-center"
-              >
-                Delete from server
-              </button>
-            )}
-          </div>
 
-          {currentOrder && (
-            <div className="mt-5 rounded-xl border border-border bg-surface-subtle p-3.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-foreground">
-                  Latest order ({currentOrder.status})
-                </span>
-                <Link
-                  href="/admin/orders"
-                  className="font-medium text-brand-text hover:underline"
-                >
-                  Open orders →
-                </Link>
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-muted">
+                    Plan
+                  </label>
+                  <select
+                    value={editPlanId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setEditPlanId(nextId);
+                      const matched = plans.find((p) => p.id === nextId);
+                      if (matched) setEditLimitGb(String(matched.gb));
+                      setEditSaved(false);
+                    }}
+                    className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none"
+                  >
+                    {plans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {formatPlanName(p.id, p.gb)}
+                      </option>
+                    ))}
+                    {!plans.some((p) => p.id === editPlanId) && (
+                      <option value={editPlanId}>
+                        {formatPlanName(editPlanId)}
+                      </option>
+                    )}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-muted">
+                    Data (GB, 0=Unlim)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={editLimitGb}
+                    onChange={(e) => {
+                      setEditLimitGb(e.target.value);
+                      setEditSaved(false);
+                    }}
+                    className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs tabular-nums text-foreground focus:border-brand focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-muted">
+                    Connections
+                  </label>
+                  <select
+                    value={editDevices}
+                    onChange={(e) => {
+                      setEditDevices(Number(e.target.value) as 1 | 2 | 3);
+                      setEditSaved(false);
+                    }}
+                    className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none"
+                  >
+                    {(client.devices === 1 || editDevices === 1) && (
+                      <option value={1}>1 connection</option>
+                    )}
+                    <option value={2}>2 connections (Default)</option>
+                    <option value={3}>3 connections (+1)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-muted">
+                    Expiry (blank = No expiry)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={editExpiryInput}
+                    onChange={(e) => {
+                      setEditExpiryInput(e.target.value);
+                      setEditSaved(false);
+                    }}
+                    className="mt-1 w-full rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none"
+                  />
+                </div>
               </div>
-              <p className="mt-1 text-muted">
-                {formatPlanName(
-                  currentOrder.planId,
-                  plans.find((p) => p.id === currentOrder.planId)?.gb
-                )}{" "}
-                · {currentOrder.months ?? "—"}{" "}
-                {currentOrder.months === 1 ? "month" : "months"} ·{" "}
-                {typeof currentOrder.amount === "number"
-                  ? `Rs ${currentOrder.amount}`
-                  : "—"}
-              </p>
-            </div>
-          )}
-          </div>
-        </section>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5">
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={editManualOverride}
+                    onChange={(e) => {
+                      setEditManualOverride(e.target.checked);
+                      setEditSaved(false);
+                    }}
+                    className="h-4 w-4 rounded border-border accent-brand"
+                  />
+                  Skip 30-day auto-reset (keep manual quota/expiry)
+                </label>
+
+                <div className="flex items-center gap-3">
+                  {editSaved && (
+                    <span className="text-xs font-medium text-teal-text">
+                      Queued for 3X-UI sync
+                    </span>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={savingEdit}
+                    className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60 motion-reduce:transition-none"
+                  >
+                    {savingEdit ? "Saving..." : "Save & sync to 3X-UI"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </section>
+        </div>
       </div>
 
       {/* History & Tickets */}
-      <div className="grid grid-cols-1 gap-8 border-t border-border pt-8 lg:grid-cols-2">
-        <section>
-          <h3 className="border-b border-border pb-2 text-sm font-semibold text-foreground">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
             Payment history ({history.length})
           </h3>
           {history.length === 0 ? (
             <p className="mt-3 text-xs text-muted">No completed orders yet.</p>
           ) : (
             <>
-              <ul className="divide-y divide-border">
+              <ul className="mt-3 space-y-2">
                 {history
                   .slice(historyPage * 5, (historyPage + 1) * 5)
                   .map((item) => (
                     <li
                       key={item.id}
-                      className="flex items-start justify-between gap-3 py-2.5 text-xs"
+                      className="flex items-start justify-between gap-3 rounded-xl bg-surface-subtle/60 px-3 py-2.5 text-xs"
                     >
                       <div>
-                        <p className="font-medium text-foreground">
+                        <p className="font-semibold text-foreground">
                           {formatPlanName(item.planId)}
                         </p>
                         <p className="text-muted">
@@ -798,28 +836,30 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                       </div>
                       <div className="text-right">
                         {typeof item.amount === "number" && (
-                          <p className="font-semibold text-foreground">
+                          <p className="font-semibold tabular-nums text-foreground">
                             Rs {item.amount}
                           </p>
                         )}
-                        <span className="mt-0.5 inline-block rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-muted">
+                        <span className="mt-0.5 inline-block rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium capitalize text-muted">
                           {item.status ?? "completed"}
                         </span>
                       </div>
                     </li>
                   ))}
               </ul>
-              <PaginationControls
-                page={historyPage}
-                totalPages={Math.max(1, Math.ceil(history.length / 5))}
-                onPageChange={setHistoryPage}
-              />
+              <div className="mt-3">
+                <PaginationControls
+                  page={historyPage}
+                  totalPages={Math.max(1, Math.ceil(history.length / 5))}
+                  onPageChange={setHistoryPage}
+                />
+              </div>
             </>
           )}
         </section>
 
-        <section>
-          <h3 className="border-b border-border pb-2 text-sm font-semibold text-foreground">
+        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
             Support tickets ({tickets.length})
           </h3>
           {tickets.length === 0 ? (
@@ -828,18 +868,18 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
             </p>
           ) : (
             <>
-              <ul className="divide-y divide-border">
+              <ul className="mt-3 space-y-2">
                 {tickets
                   .slice(ticketsPage * 5, (ticketsPage + 1) * 5)
                   .map((t) => (
                     <li
                       key={t.id}
-                      className="flex items-start justify-between gap-3 py-2.5 text-xs"
+                      className="flex items-start justify-between gap-3 rounded-xl bg-surface-subtle/60 px-3 py-2.5 text-xs"
                     >
                       <div className="min-w-0">
                         <Link
                           href={`/admin/tickets?id=${encodeURIComponent(t.id)}`}
-                          className="block truncate font-medium text-foreground hover:text-brand-text"
+                          className="block truncate font-semibold text-foreground hover:text-brand-text"
                         >
                           {t.subject}
                         </Link>
@@ -850,17 +890,19 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                           {formatAdminDate(t.lastMessageAt)}
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-medium capitalize text-muted">
+                      <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium capitalize text-muted">
                         {t.status.replace("_", " ")}
                       </span>
                     </li>
                   ))}
               </ul>
-              <PaginationControls
-                page={ticketsPage}
-                totalPages={Math.max(1, Math.ceil(tickets.length / 5))}
-                onPageChange={setTicketsPage}
-              />
+              <div className="mt-3">
+                <PaginationControls
+                  page={ticketsPage}
+                  totalPages={Math.max(1, Math.ceil(tickets.length / 5))}
+                  onPageChange={setTicketsPage}
+                />
+              </div>
             </>
           )}
         </section>

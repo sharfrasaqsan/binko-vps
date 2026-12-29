@@ -10,6 +10,7 @@ import { PaginationControls } from "@/components/PaginationControls";
 import {
   formatAdminMsDate,
   formatBytesGb,
+  formatExpiryCountdown,
   type AdminClientDoc,
   type AdminOrderDoc,
 } from "@/components/admin/types";
@@ -159,7 +160,10 @@ function AdminAccountsContent() {
       })
       .catch(() => markReady("inbounds"));
 
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+
     return () => {
+      clearInterval(timer);
       unsubClients();
       unsubUsers();
       unsubHistory();
@@ -287,6 +291,33 @@ function AdminAccountsContent() {
     setExpandedUids((prev) => ({ ...prev, [uid]: !prev[uid] }));
   }
 
+  const pageExpandableUids = useMemo(
+    () =>
+      pageItems
+        .filter((a) => a.connections.length > 0)
+        .map((a) => a.uid),
+    [pageItems]
+  );
+  const allPageExpanded =
+    pageExpandableUids.length > 0 &&
+    pageExpandableUids.every((id) => Boolean(expandedUids[id]));
+
+  function toggleAllOnPage() {
+    if (allPageExpanded) {
+      setExpandedUids((prev) => {
+        const next = { ...prev };
+        for (const id of pageExpandableUids) delete next[id];
+        return next;
+      });
+    } else {
+      setExpandedUids((prev) => {
+        const next = { ...prev };
+        for (const id of pageExpandableUids) next[id] = true;
+        return next;
+      });
+    }
+  }
+
   return (
     <div className="space-y-5">
       {error && (
@@ -382,7 +413,18 @@ function AdminAccountsContent() {
                     {group.heading}
                   </h2>
                 )}
-                <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+              {group.key === "active" && pageExpandableUids.length > 0 && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={toggleAllOnPage}
+                    className="rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-surface-subtle hover:text-foreground"
+                  >
+                    {allPageExpanded ? "Collapse all" : "Expand all"}
+                  </button>
+                </div>
+              )}
+              <div className="overflow-hidden rounded-2xl border border-border bg-surface">
                   {/* Desktop Column Header */}
                   <div className="hidden grid-cols-12 items-center gap-4 border-b border-border bg-surface-subtle/60 px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted md:grid">
                     <div className="col-span-4">Account</div>
@@ -548,7 +590,7 @@ function AdminAccountsContent() {
 
                           {/* Expanded Clients Drawer */}
                           {isExpanded && hasClients && (
-                            <div className="divide-y divide-border/70 border-t border-border bg-surface-subtle/35">
+                            <div className="mx-3 mb-3 overflow-hidden rounded-xl border border-border/80 border-l-2 border-l-brand/60 bg-background/50 divide-y divide-border/60 md:mx-5 md:mb-3.5">
                               {acc.connections.map((client) => {
                                 const { isExpired, isLow, usedBytes, pct } =
                                   getClientStatus(client, nowMs);
@@ -556,6 +598,10 @@ function AdminAccountsContent() {
                                   client.limit && client.limit > 0
                                     ? formatBytesGb(client.limit)
                                     : "Unlimited";
+                                const inboundLabel =
+                                  typeof client.inboundId === "number"
+                                    ? inboundsMap[client.inboundId]
+                                    : undefined;
 
                                 return (
                                   <Link
@@ -563,16 +609,19 @@ function AdminAccountsContent() {
                                     href={`/admin/clients/${encodeURIComponent(
                                       client.id
                                     )}`}
-                                    className="grid grid-cols-1 items-center gap-2.5 px-5 py-3 pl-8 text-xs transition-colors hover:bg-surface-subtle/70 md:grid-cols-12 md:gap-4"
+                                    className="grid grid-cols-1 items-center gap-2.5 px-4 py-2.5 text-xs transition-colors hover:bg-surface-subtle/60 md:grid-cols-12 md:gap-4"
                                   >
                                     <div className="min-w-0 md:col-span-4">
-                                      <p className="truncate font-mono font-semibold text-foreground">
-                                        {client.xuiName || client.id}
-                                        {typeof client.inboundId === "number" &&
-                                          inboundsMap[client.inboundId]
-                                          ? ` · ${inboundsMap[client.inboundId]}`
-                                          : ""}
-                                      </p>
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="truncate font-mono text-[11px] font-medium text-foreground/90">
+                                          {client.xuiName || client.id}
+                                        </span>
+                                        {inboundLabel && (
+                                          <span className="shrink-0 rounded-md border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted">
+                                            {inboundLabel}
+                                          </span>
+                                        )}
+                                      </div>
                                       <p className="mt-0.5 truncate text-[11px] text-muted">
                                         {client.limit === 0
                                           ? "Unlimited"
@@ -623,10 +672,21 @@ function AdminAccountsContent() {
                                     </div>
 
                                     <div className="flex items-center justify-between gap-3 md:col-span-4 md:justify-end">
-                                      <span className="text-[11px] text-muted">
-                                        {client.expiry
-                                          ? formatAdminMsDate(client.expiry)
-                                          : "No expiry"}
+                                      <span className="text-[11px] tabular-nums text-muted">
+                                        {client.expiry ? (
+                                          <>
+                                            {formatAdminMsDate(client.expiry)}
+                                            {(() => {
+                                              const cd = formatExpiryCountdown(
+                                                client.expiry,
+                                                nowMs
+                                              );
+                                              return cd ? ` · ${cd}` : "";
+                                            })()}
+                                          </>
+                                        ) : (
+                                          "No expiry"
+                                        )}
                                       </span>
                                       <span
                                         className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${client.serverMissing
