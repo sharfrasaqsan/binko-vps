@@ -442,11 +442,13 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
             <div>
               <dt className="text-muted">Connections</dt>
               <dd className="mt-1 font-semibold text-foreground">
-                {client.devices === 3
-                  ? "3 connections"
-                  : client.devices === 2
-                  ? "2 connections"
-                  : "1 connection"}
+                {client.devices === 0
+                  ? "Unlimited"
+                  : `${client.devices === 3 ? 3 : client.devices === 2 ? 2 : 1} connection${
+                      (client.devices === 3 ? 3 : client.devices === 2 ? 2 : 1) === 1
+                        ? ""
+                        : "s"
+                    }`}
               </dd>
             </div>
             <div>
@@ -475,23 +477,23 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
             </div>
             <div className="col-span-2 sm:col-span-3">
               <dt className="text-muted">
-                Connected IPs (
-                {typeof client.connectedIpCount === "number"
-                  ? client.connectedIpCount
-                  : Array.isArray(client.connectedIps)
-                  ? client.connectedIps.length
-                  : 0}{" "}
-                / {client.devices === 3 ? 3 : client.devices === 2 ? 2 : 1} ·{" "}
-                {Math.max(
-                  0,
-                  (client.devices === 3 ? 3 : client.devices === 2 ? 2 : 1) -
-                    (typeof client.connectedIpCount === "number"
+                {(() => {
+                  const usedCount =
+                    typeof client.connectedIpCount === "number"
                       ? client.connectedIpCount
                       : Array.isArray(client.connectedIps)
                       ? client.connectedIps.length
-                      : 0)
-                )}{" "}
-                remaining)
+                      : 0;
+                  if (client.devices === 0) {
+                    return `Connected IPs (${usedCount} / Unlimited)`;
+                  }
+                  const maxDevices =
+                    typeof client.devices === "number" && client.devices > 0
+                      ? client.devices
+                      : 1;
+                  const remaining = Math.max(0, maxDevices - usedCount);
+                  return `Connected IPs (${usedCount} / ${maxDevices} · ${remaining} remaining)`;
+                })()}
               </dt>
               <dd className="mt-1.5">
                 {Array.isArray(client.connectedIps) &&

@@ -332,7 +332,7 @@ export function extractLiveClientLimits(inboundsList) {
             const email =
               typeof c?.email === "string" ? c.email.trim() : "";
             const limitIp = Number(c?.limitIp);
-            if (email && (limitIp === 1 || limitIp === 2 || limitIp === 3)) {
+            if (email && Number.isInteger(limitIp) && limitIp >= 0) {
               limits.set(email, limitIp);
             }
           }

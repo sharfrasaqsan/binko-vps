@@ -9,11 +9,14 @@ rules_version = '2';
 // Fields:
 //   - name: string (required, 1..120 chars)
 //   - phone: string (required, <= 32 chars, '' or matches '^\+?[0-9][0-9\s-]{5,30}$')
+//   - blocked: bool (optional, admin-editable)
+//   - isPersonal: bool (optional, admin-editable; marks personal/free accounts excluded from revenue)
 //   - updatedAt: timestamp (required, == request.time)
 // Access:
 //   - get: owner or admin
 //   - list: admin only
-//   - create, update: owner only with valid user profile payload
+//   - create: owner only with valid user profile payload
+//   - update: owner (name, phone, updatedAt) or admin (name, phone, blocked, isPersonal, updatedAt)
 //   - delete: denied
 //
 // Collection: clients
@@ -78,6 +81,7 @@ rules_version = '2';
 //   - createdAt: timestamp (required, == request.time on create)
 //   - targetClientId: string (optional, 1..128 chars, no '/', must exist in clients/{targetClientId} owned by uid; present for renewals)
 //   - inboundId: int (optional, >= 1, must exist in inbounds/{string(inboundId)} with enable == true)
+//   - isPersonal: bool (optional, admin cash create only; marks personal/free orders excluded from revenue)
 // Access:
 //   - read: owner (resource.data.uid == request.auth.uid) or admin
 //   - create: authenticated user with verified email and valid slip order payload, or admin with valid approved cash order payload
@@ -196,10 +200,11 @@ service cloud.firestore {
     }
 
     function isValidAdminUserUpdate(data) {
-      return data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'blocked', 'updatedAt']) &&
+      return data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'blocked', 'isPersonal', 'updatedAt']) &&
              (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 120)) &&
              (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
              (!('blocked' in data) || (data.blocked is bool)) &&
+             (!('isPersonal' in data) || (data.isPersonal is bool)) &&
              (!('updatedAt' in data.diff(resource.data).affectedKeys()) || data.updatedAt == request.time);
     }
 
@@ -343,7 +348,7 @@ service cloud.firestore {
 
     function isValidAdminCashOrder(data) {
       return data.keys().hasAll(['uid', 'planId', 'months', 'devices', 'paymentMethod', 'paymentReference', 'status', 'createdAt']) &&
-             data.keys().hasOnly(['uid', 'planId', 'months', 'devices', 'paymentMethod', 'paymentReference', 'status', 'createdAt', 'targetClientId', 'inboundId']) &&
+             data.keys().hasOnly(['uid', 'planId', 'months', 'devices', 'paymentMethod', 'paymentReference', 'status', 'createdAt', 'targetClientId', 'inboundId', 'isPersonal']) &&
              data.uid is string &&
              data.uid.size() >= 1 &&
              data.uid.size() <= 128 &&
@@ -364,6 +369,7 @@ service cloud.firestore {
              data.paymentReference.size() <= 32 &&
              data.paymentReference.matches('^[A-Z0-9-]+$') &&
              data.createdAt == request.time &&
+             (!('isPersonal' in data) || (data.isPersonal is bool)) &&
              isValidOrderTargetClient(data, data.uid) &&
              isValidOrderInboundId(data);
     }

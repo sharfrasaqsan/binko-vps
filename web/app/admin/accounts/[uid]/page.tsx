@@ -33,6 +33,7 @@ function AdminAccountDetail({ uid }: { uid: string }) {
     name?: string;
     phone?: string;
     blocked?: boolean;
+    isPersonal?: boolean;
   } | null>(null);
   const [connections, setConnections] = useState<AdminClientDoc[]>([]);
   const [orders, setOrders] = useState<AdminOrderDoc[]>([]);
@@ -44,6 +45,7 @@ function AdminAccountDetail({ uid }: { uid: string }) {
   const [nameInput, setNameInput] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
   const [blockedInput, setBlockedInput] = useState(false);
+  const [personalInput, setPersonalInput] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -69,11 +71,13 @@ function AdminAccountDetail({ uid }: { uid: string }) {
             name?: string;
             phone?: string;
             blocked?: boolean;
+            isPersonal?: boolean;
           };
           setUserDoc(data);
           setNameInput(data.name ?? "");
           setPhoneInput(data.phone ?? "");
           setBlockedInput(data.blocked === true);
+          setPersonalInput(data.isPersonal === true);
         } else {
           setUserDoc(null);
         }
@@ -208,6 +212,7 @@ function AdminAccountDetail({ uid }: { uid: string }) {
         name: nameInput.trim().slice(0, 120) || "Client",
         phone: phoneInput.trim().slice(0, 32),
         blocked: blockedInput,
+        isPersonal: personalInput,
         updatedAt: serverTimestamp(),
       });
       setSaved(true);
@@ -229,9 +234,17 @@ function AdminAccountDetail({ uid }: { uid: string }) {
 
   const activeConnections = connections.filter((c) => !c.serverMissing);
   const totalOrdersCount = orders.length + history.length;
-  const totalSpent = history
-    .filter((h) => (h.status ?? "completed") === "completed")
-    .reduce((sum, h) => sum + (typeof h.amount === "number" ? h.amount : 0), 0);
+  const isPersonalAccount = userDoc?.isPersonal === true;
+  const totalSpent = isPersonalAccount
+    ? 0
+    : history
+        .filter(
+          (h) => (h.status ?? "completed") === "completed" && !h.isPersonal
+        )
+        .reduce(
+          (sum, h) => sum + (typeof h.amount === "number" ? h.amount : 0),
+          0
+        );
   const displayName =
     userDoc?.name ||
     connections[0]?.name ||
@@ -259,15 +272,22 @@ function AdminAccountDetail({ uid }: { uid: string }) {
           </p>
         </div>
 
-        <span
-          className={`rounded-full px-3 py-1 text-xs font-medium ${
-            userDoc?.blocked
-              ? "bg-danger-soft text-danger-text"
-              : "bg-teal-soft text-teal-text"
-          }`}
-        >
-          {userDoc?.blocked ? "Orders blocked" : "Active account"}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {isPersonalAccount && (
+            <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-brand-text">
+              Personal account
+            </span>
+          )}
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-medium ${
+              userDoc?.blocked
+                ? "bg-danger-soft text-danger-text"
+                : "bg-teal-soft text-teal-text"
+            }`}
+          >
+            {userDoc?.blocked ? "Orders blocked" : "Active account"}
+          </span>
+        </div>
       </div>
 
       {/* KPI Strip */}
@@ -357,6 +377,19 @@ function AdminAccountDetail({ uid }: { uid: string }) {
               <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-surface-subtle/50 px-3 py-2.5 text-xs text-foreground">
                 <input
                   type="checkbox"
+                  checked={personalInput}
+                  onChange={(e) => {
+                    setPersonalInput(e.target.checked);
+                    setSaved(false);
+                  }}
+                  className="h-4 w-4 rounded border-border accent-brand"
+                />
+                <span>Personal / Free account (exclude from revenue)</span>
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-surface-subtle/50 px-3 py-2.5 text-xs text-foreground">
+                <input
+                  type="checkbox"
                   checked={blockedInput}
                   onChange={(e) => {
                     setBlockedInput(e.target.checked);
@@ -434,7 +467,13 @@ function AdminAccountDetail({ uid }: { uid: string }) {
                                 c.planId ? plansGbMap[c.planId] : undefined
                               )}{" "}
                           ·{" "}
-                          {c.devices === 3 ? "3" : c.devices === 2 ? "2" : "1"}{" "}
+                          {c.devices === 0
+                            ? "Unlim"
+                            : c.devices === 3
+                            ? "3"
+                            : c.devices === 2
+                            ? "2"
+                            : "1"}{" "}
                           conn · {formatBytesGb(used)}
                           {limitBytes > 0
                             ? ` / ${formatBytesGb(limitBytes)}`
@@ -514,10 +553,19 @@ function AdminAccountDetail({ uid }: { uid: string }) {
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
-                      {typeof item.amount === "number" && (
+                      {isPersonalAccount || item.isPersonal ? (
                         <p className="font-semibold tabular-nums">
-                          Rs {item.amount}
+                          Rs 0{" "}
+                          <span className="text-[10px] font-medium text-brand-text">
+                            (Personal)
+                          </span>
                         </p>
+                      ) : (
+                        typeof item.amount === "number" && (
+                          <p className="font-semibold tabular-nums">
+                            Rs {item.amount}
+                          </p>
+                        )
                       )}
                       <span className="text-[11px] capitalize text-muted">
                         {item.status ?? "completed"}

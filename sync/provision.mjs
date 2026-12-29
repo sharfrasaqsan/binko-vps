@@ -376,7 +376,14 @@ export async function processApprovedOrders({
         throw new Error(`Missing price for plan "${planId}" (${months} months)`);
       }
 
-      const amount = basePrice + (devices === 3 ? extraDevicePrice * months : 0);
+      const userSnap = await db.collection("users").doc(uid).get();
+      const isPersonalOrder =
+        orderData?.isPersonal === true ||
+        (userSnap.exists && userSnap.data()?.isPersonal === true);
+
+      const amount = isPersonalOrder
+        ? 0
+        : basePrice + (devices === 3 ? extraDevicePrice * months : 0);
       resolvedAmount = amount;
 
       const clientRef = db.collection("clients").doc(clientDocId);
@@ -642,6 +649,7 @@ export async function processApprovedOrders({
         clientId: clientDocId,
         uid,
         amount,
+        ...(isPersonalOrder ? { isPersonal: true } : {}),
         status: "completed",
         completedAt: ts,
       });
@@ -649,6 +657,7 @@ export async function processApprovedOrders({
       await orderDoc.ref.set(
         {
           amount,
+          ...(isPersonalOrder ? { isPersonal: true } : {}),
           clientId: clientDocId,
           status: "completed",
           completedAt: ts,

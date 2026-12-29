@@ -16,6 +16,7 @@ export interface AdminOrderDoc {
   months?: number;
   devices?: number;
   amount?: number;
+  isPersonal?: boolean;
   paymentReference?: string;
   slipPublicId?: string;
   status?: string;

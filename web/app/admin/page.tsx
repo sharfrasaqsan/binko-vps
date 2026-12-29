@@ -77,7 +77,7 @@ function AdminDashboardContent() {
   const [leads, setLeads] = useState<LeadDoc[]>([]);
   const [monthHistory, setMonthHistory] = useState<AdminOrderDoc[]>([]);
   const [userProfiles, setUserProfiles] = useState<
-    Record<string, { name?: string; phone?: string }>
+    Record<string, { name?: string; phone?: string; isPersonal?: boolean }>
   >({});
   const [bandwidth, setBandwidth] = useState<ServerBandwidthDoc | null>(null);
   const [health, setHealth] = useState<{
@@ -223,9 +223,16 @@ function AdminDashboardContent() {
     const unsubUsers = onSnapshot(
       query(collection(db, "users"), limit(500)),
       (snap) => {
-        const map: Record<string, { name?: string; phone?: string }> = {};
+        const map: Record<
+          string,
+          { name?: string; phone?: string; isPersonal?: boolean }
+        > = {};
         for (const d of snap.docs) {
-          map[d.id] = d.data() as { name?: string; phone?: string };
+          map[d.id] = d.data() as {
+            name?: string;
+            phone?: string;
+            isPersonal?: boolean;
+          };
         }
         setUserProfiles(map);
         markReady("users");
@@ -264,19 +271,30 @@ function AdminDashboardContent() {
     [leads]
   );
 
+  const commercialClients = useMemo(
+    () =>
+      clients.filter((c) => {
+        const ownerUid = c.uid || c.id;
+        return userProfiles[ownerUid]?.isPersonal !== true;
+      }),
+    [clients, userProfiles]
+  );
+
+  const personalClientsCount = clients.length - commercialClients.length;
+
   const activeClientsCount = useMemo(
     () =>
       nowMs === null
-        ? clients.length
-        : clients.filter((c) => !c.expiry || c.expiry > nowMs).length,
-    [clients, nowMs]
+        ? commercialClients.length
+        : commercialClients.filter((c) => !c.expiry || c.expiry > nowMs).length,
+    [commercialClients, nowMs]
   );
 
   const expiringSoon = useMemo(
     () =>
       nowMs === null
         ? []
-        : clients
+        : commercialClients
             .filter(
               (c) =>
                 typeof c.expiry === "number" &&
@@ -284,15 +302,18 @@ function AdminDashboardContent() {
                 c.expiry <= nowMs + FIVE_DAYS_MS
             )
             .sort((a, b) => (a.expiry ?? 0) - (b.expiry ?? 0)),
-    [clients, nowMs]
+    [commercialClients, nowMs]
   );
 
   const completedMonthOrders = useMemo(
     () =>
-      monthHistory.filter(
-        (item) => (item.status ?? "completed") === "completed"
-      ),
-    [monthHistory]
+      monthHistory.filter((item) => {
+        if ((item.status ?? "completed") !== "completed") return false;
+        if (item.isPersonal === true) return false;
+        if (item.uid && userProfiles[item.uid]?.isPersonal === true) return false;
+        return true;
+      }),
+    [monthHistory, userProfiles]
   );
   const monthlyRevenue = useMemo(
     () =>
@@ -380,10 +401,11 @@ function AdminDashboardContent() {
         >
           <p className="text-xs font-medium text-muted">Clients</p>
           <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
-            {clients.length}
+            {commercialClients.length}
           </p>
           <p className="mt-1 text-[11px] text-teal-text">
             {activeClientsCount} active
+            {personalClientsCount > 0 ? ` · +${personalClientsCount} personal` : ""}
           </p>
         </Link>
 

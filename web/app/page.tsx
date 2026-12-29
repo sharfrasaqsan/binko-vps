@@ -384,7 +384,9 @@ export default function DashboardPage() {
   }
   if (typeof record?.devices === "number") {
     subtitleParts.push(
-      record.devices === 3
+      record.devices === 0
+        ? "Unlimited connections"
+        : record.devices === 3
         ? "3 connections"
         : record.devices === 2
         ? "2 connections"
@@ -630,18 +632,7 @@ export default function DashboardPage() {
             {/* Secondary Column: My Connection */}
             <div className="lg:col-span-5 xl:col-span-4">
               {docExists && !docLoading && !docError && v2rayUrl && (
-                <MyConnectionCard
-                  v2rayUrl={v2rayUrl}
-                  devicesAllowed={
-                    record?.devices === 3 ? 3 : record?.devices === 2 ? 2 : 1
-                  }
-                  connectedIps={
-                    Array.isArray(record?.connectedIps)
-                      ? record.connectedIps
-                      : []
-                  }
-                  connectedIpCount={record?.connectedIpCount}
-                />
+                <MyConnectionCard v2rayUrl={v2rayUrl} />
               )}
 
               {docExists && !docLoading && !docError && record && expiryInfo.isExpired && (

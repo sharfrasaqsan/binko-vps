@@ -41,7 +41,13 @@ function getClientStatus(
 function AdminAccountsContent() {
   const [clients, setClients] = useState<AdminClientDoc[]>([]);
   const [users, setUsers] = useState<
-    Array<{ id: string; name?: string; phone?: string; blocked?: boolean }>
+    Array<{
+      id: string;
+      name?: string;
+      phone?: string;
+      blocked?: boolean;
+      isPersonal?: boolean;
+    }>
   >([]);
   const [history, setHistory] = useState<AdminOrderDoc[]>([]);
   const [plansGbMap, setPlansGbMap] = useState<Record<string, number>>({});
@@ -94,6 +100,7 @@ function AdminAccountsContent() {
               name?: string;
               phone?: string;
               blocked?: boolean;
+              isPersonal?: boolean;
             }),
           }))
         );
@@ -176,6 +183,7 @@ function AdminAccountsContent() {
       cur.orders += 1;
       if (
         (h.status ?? "completed") === "completed" &&
+        !h.isPersonal &&
         typeof h.amount === "number"
       ) {
         cur.spent += h.amount;
@@ -215,12 +223,13 @@ function AdminAccountsContent() {
           phone,
           email,
           blocked: u?.blocked === true,
+          isPersonal: u?.isPersonal === true,
           connections: allConns,
           activeCount: activeConns.length,
           hasExpired,
           totalUsedBytes,
           ordersCount: stats.orders,
-          totalSpent: stats.spent,
+          totalSpent: u?.isPersonal === true ? 0 : stats.spent,
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -403,6 +412,11 @@ function AdminAccountsContent() {
                                 >
                                   {acc.name}
                                 </Link>
+                                {acc.isPersonal && (
+                                  <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-medium text-brand-text">
+                                    Personal
+                                  </span>
+                                )}
                                 {acc.blocked && (
                                   <span className="shrink-0 rounded-full bg-danger-soft px-2 py-0.5 text-[10px] font-medium text-danger-text">
                                     Blocked
@@ -479,6 +493,11 @@ function AdminAccountsContent() {
                                   >
                                     {acc.name}
                                   </Link>
+                                  {acc.isPersonal && (
+                                    <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-medium text-brand-text">
+                                      Personal
+                                    </span>
+                                  )}
                                   {acc.blocked && (
                                     <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[10px] font-medium text-danger-text">
                                       Blocked
@@ -564,11 +583,13 @@ function AdminAccountsContent() {
                                               : undefined
                                           )}{" "}
                                         ·{" "}
-                                        {client.devices === 3
-                                          ? "3 conn"
-                                          : client.devices === 2
-                                            ? "2 conn"
-                                            : "1 conn"}
+                                        {client.devices === 0
+                                          ? "Unlim conn"
+                                          : client.devices === 3
+                                            ? "3 conn"
+                                            : client.devices === 2
+                                              ? "2 conn"
+                                              : "1 conn"}
                                       </p>
                                     </div>
 

@@ -84,12 +84,12 @@ export const FAQ_CONTENT: Record<FaqLang, FaqLangContent> = {
         title: "Connection",
         items: [
           {
-            q: "Where do I find my connection link, QR code, and connected IPs?",
-            a: "Sign in to your Dashboard, select the connection tab you want, and check the My connection panel to show or copy your link, view your QR code, and see your live Connected IPs and remaining IP slots.",
+            q: "Where do I find my connection link and QR code?",
+            a: "Sign in to your Dashboard, select the connection tab you want, and check the My connection panel to show or copy your link and view your QR code.",
           },
           {
             q: "How many devices can I connect at once?",
-            a: "Depending on your order, each connection allows either 1 IP or 2 simultaneous IPs. Your Dashboard displays how many IPs are currently connected and how many remain.",
+            a: "Each connection includes 2 simultaneous connections by default, with options for 1 connection or 3 connections (+1 extra) depending on your order.",
           },
         ],
       },

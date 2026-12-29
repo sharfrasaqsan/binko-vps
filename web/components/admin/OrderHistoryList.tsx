@@ -236,9 +236,18 @@ export function OrderHistoryList({
                         {formatAdminDate(item.completedAt ?? item.createdAt)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">
-                        {typeof item.amount === "number"
-                          ? `Rs ${item.amount}`
-                          : "—"}
+                        {item.isPersonal ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span>Rs 0</span>
+                            <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-medium text-brand-text">
+                              Personal
+                            </span>
+                          </span>
+                        ) : typeof item.amount === "number" ? (
+                          `Rs ${item.amount}`
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">
                         <span
@@ -295,10 +304,19 @@ export function OrderHistoryList({
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    {typeof item.amount === "number" && (
+                    {item.isPersonal ? (
                       <p className="text-sm font-semibold tabular-nums text-foreground">
-                        Rs {item.amount}
+                        Rs 0{" "}
+                        <span className="ml-1 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-medium text-brand-text">
+                          Personal
+                        </span>
                       </p>
+                    ) : (
+                      typeof item.amount === "number" && (
+                        <p className="text-sm font-semibold tabular-nums text-foreground">
+                          Rs {item.amount}
+                        </p>
+                      )
                     )}
                     <span
                       className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${statusPillClass(

@@ -5,27 +5,13 @@ import { QRCodeSVG } from "qrcode.react";
 
 interface MyConnectionCardProps {
   v2rayUrl: string;
-  devicesAllowed?: number;
-  connectedIps?: string[];
-  connectedIpCount?: number;
 }
 
-export function MyConnectionCard({
-  v2rayUrl,
-  devicesAllowed = 1,
-  connectedIps = [],
-  connectedIpCount,
-}: MyConnectionCardProps) {
+export function MyConnectionCard({ v2rayUrl }: MyConnectionCardProps) {
   const [showLink, setShowLink] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
-
-  const usedCount =
-    typeof connectedIpCount === "number"
-      ? connectedIpCount
-      : connectedIps.length;
-  const remainingIps = Math.max(0, devicesAllowed - usedCount);
 
   async function handleCopy() {
     setCopyError(null);
@@ -108,45 +94,6 @@ export function MyConnectionCard({
           </p>
         </div>
       )}
-
-      {/* Connected Devices / IP Slots */}
-      <div className="mt-4 border-t border-border pt-3.5 text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-medium text-muted">
-            Connected IPs: <strong className="text-foreground">{usedCount} / {devicesAllowed}</strong>
-          </span>
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-              remainingIps === 0
-                ? "bg-amber-soft text-amber-text"
-                : "bg-teal-soft text-teal-text"
-            }`}
-          >
-            {remainingIps} {remainingIps === 1 ? "IP left" : "IPs left"}
-          </span>
-        </div>
-
-        {connectedIps.length > 0 ? (
-          <ul className="mt-2 flex flex-wrap gap-1.5">
-            {connectedIps.map((entry) => {
-              const ipOnly = entry.split(/\s+/)[0] || entry;
-              return (
-                <li
-                  key={entry}
-                  title={entry}
-                  className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1 font-mono text-[11px] text-foreground"
-                >
-                  {ipOnly}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="mt-1.5 text-[11px] text-muted">
-            No active IPs recorded yet.
-          </p>
-        )}
-      </div>
     </section>
   );
 }

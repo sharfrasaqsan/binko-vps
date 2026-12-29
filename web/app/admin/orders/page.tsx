@@ -33,7 +33,7 @@ function AdminOrdersContent({
   const [orders, setOrders] = useState<AdminOrderDoc[]>([]);
   const [history, setHistory] = useState<AdminOrderDoc[]>([]);
   const [usersMap, setUsersMap] = useState<
-    Record<string, { name?: string; phone?: string }>
+    Record<string, { name?: string; phone?: string; isPersonal?: boolean }>
   >({});
   const [clientsByUid, setClientsByUid] = useState<
     Record<string, AdminClientDoc>
@@ -103,7 +103,11 @@ function AdminOrdersContent({
       (snap) => {
         const map: Record<string, { name?: string; phone?: string }> = {};
         for (const d of snap.docs) {
-          map[d.id] = d.data() as { name?: string; phone?: string };
+          map[d.id] = d.data() as {
+            name?: string;
+            phone?: string;
+            isPersonal?: boolean;
+          };
         }
         setUsersMap(map);
         markReady("users");
@@ -314,13 +318,17 @@ function AdminOrdersContent({
         order.targetXuiName?.trim() ||
         targetClient?.xuiName?.trim() ||
         c?.xuiName?.trim();
-      const resolvedAmount =
-        typeof order.amount === "number"
-          ? order.amount
-          : computeOrderTotal(plan, months, devices);
+      const isPersonalOrder =
+        order.isPersonal === true || u?.isPersonal === true;
+      const resolvedAmount = isPersonalOrder
+        ? 0
+        : typeof order.amount === "number"
+        ? order.amount
+        : computeOrderTotal(plan, months, devices);
 
       return {
         ...order,
+        ...(isPersonalOrder ? { isPersonal: true } : {}),
         ...(resolvedName ? { customerName: resolvedName } : {}),
         ...(resolvedEmail ? { customerEmail: resolvedEmail } : {}),
         ...(resolvedPhone ? { customerPhone: resolvedPhone } : {}),

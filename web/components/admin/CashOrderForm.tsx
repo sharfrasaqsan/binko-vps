@@ -34,7 +34,7 @@ interface CashOrderFormProps {
 
 export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
   const [usersMap, setUsersMap] = useState<
-    Record<string, { name?: string; phone?: string }>
+    Record<string, { name?: string; phone?: string; isPersonal?: boolean }>
   >({});
   const [clients, setClients] = useState<AdminClientDoc[]>([]);
   const [plans, setPlans] = useState<PlanDoc[]>([]);
@@ -51,6 +51,7 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
   const [selectedPlanId, setSelectedPlanId] = useState<string>("");
   const [months, setMonths] = useState<1 | 2 | 3>(1);
   const [devices, setDevices] = useState<1 | 2 | 3>(2);
+  const [isPersonal, setIsPersonal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,9 +61,16 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
     const unsubUsers = onSnapshot(
       query(collection(db, "users"), limit(500)),
       (snap) => {
-        const map: Record<string, { name?: string; phone?: string }> = {};
+        const map: Record<
+          string,
+          { name?: string; phone?: string; isPersonal?: boolean }
+        > = {};
         for (const d of snap.docs) {
-          map[d.id] = d.data() as { name?: string; phone?: string };
+          map[d.id] = d.data() as {
+            name?: string;
+            phone?: string;
+            isPersonal?: boolean;
+          };
         }
         setUsersMap(map);
         setLoading(false);
@@ -214,6 +222,15 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
       ? selectedClientRecord.inboundId
       : selectedInboundId;
 
+  useEffect(() => {
+    const cleanUid = selectedUid.trim();
+    if (cleanUid) {
+      setIsPersonal(usersMap[cleanUid]?.isPersonal === true);
+    } else {
+      setIsPersonal(false);
+    }
+  }, [selectedUid, usersMap]);
+
   const selectedPlan = plans.find((p) => p.id === effectivePlanId) ?? null;
   const total = computeOrderTotal(selectedPlan, months, effectiveDevices);
 
@@ -245,6 +262,7 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
         paymentReference: cashRef,
         status: "approved",
         createdAt: serverTimestamp(),
+        ...(isPersonal ? { isPersonal: true } : {}),
         ...(targetClientId ? { targetClientId } : {}),
         ...(typeof effectiveInboundId === "number" && effectiveInboundId > 0
           ? { inboundId: effectiveInboundId }
@@ -442,10 +460,24 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
             </div>
           </div>
 
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-surface-subtle/50 px-3 py-2 text-xs text-foreground">
+            <input
+              type="checkbox"
+              checked={isPersonal}
+              onChange={(e) => setIsPersonal(e.target.checked)}
+              className="h-4 w-4 rounded border-border accent-brand"
+            />
+            <span>Personal / Free (Rs 0 — exclude from revenue)</span>
+          </label>
+
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <p className="text-sm font-semibold text-foreground tabular-nums">
               Cash received:{" "}
-              {typeof total === "number" ? `Rs ${total}` : "—"}
+              {isPersonal
+                ? "Rs 0 (Personal)"
+                : typeof total === "number"
+                ? `Rs ${total}`
+                : "—"}
             </p>
             <div className="flex items-center gap-2">
               <button
