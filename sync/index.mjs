@@ -194,7 +194,7 @@ async function fetchInboundsList(baseUrl, basePath, token) {
 async function syncInboundsCollection(inboundsList, db) {
   const seenIds = new Set();
   const existingSnap = await db.collection("inbounds").get();
-  const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+  const existingById = new Map(existingSnap.docs.map((d) => [d.id, d.data() || {}]));
 
   for (const inbound of inboundsList) {
     const id = Number(inbound?.id);
@@ -208,6 +208,18 @@ async function syncInboundsCollection(inboundsList, db) {
     const protocol = typeof inbound.protocol === "string" ? inbound.protocol : "";
     const port = typeof inbound.port === "number" && Number.isFinite(inbound.port) ? inbound.port : 0;
 
+    const existing = existingById.get(docId);
+    const unchanged =
+      existing &&
+      existing.id === id &&
+      existing.name === name &&
+      existing.xuiRemark === remark &&
+      existing.protocol === protocol &&
+      existing.port === port &&
+      (panelEnabled || existing.enable === false);
+
+    if (unchanged) continue;
+
     // Preserve admin displayName & enable toggle for existing docs unless 3X-UI disables it
     const payload = {
       id,
@@ -216,7 +228,7 @@ async function syncInboundsCollection(inboundsList, db) {
       protocol,
       port,
       updatedAt: FieldValue.serverTimestamp(),
-      ...(!existingIds.has(docId) ? { enable: panelEnabled } : {}),
+      ...(!existing ? { enable: panelEnabled } : {}),
       ...(!panelEnabled ? { enable: false } : {}),
     };
 
@@ -471,6 +483,7 @@ async function main() {
       const notifyRes = await processExpiryNotifications({
         db,
         messaging,
+        clientDocs: snapshot.docs,
         dryRun: DRY_RUN,
       });
       if (notifyRes.sent > 0) {

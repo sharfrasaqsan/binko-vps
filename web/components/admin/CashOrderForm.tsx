@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   collection,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   query,
@@ -94,66 +95,68 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
       }
     );
 
-    const unsubPlans = onSnapshot(collection(db, "plans"), (snap) => {
-      const list: PlanDoc[] = snap.docs
-        .map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            gb: typeof data.gb === "number" ? data.gb : 0,
-            prices:
-              data.prices && typeof data.prices === "object"
-                ? (data.prices as Record<string, number>)
-                : {},
-            extraDevicePrice:
-              typeof data.extraDevicePrice === "number"
-                ? data.extraDevicePrice
-                : 0,
-          };
-        })
-        .sort((a, b) => {
-          const aVal = a.gb === 0 ? Number.POSITIVE_INFINITY : a.gb;
-          const bVal = b.gb === 0 ? Number.POSITIVE_INFINITY : b.gb;
-          return aVal - bVal;
-        });
-      setPlans(list);
-      setSelectedPlanId((prev) =>
-        prev && list.some((p) => p.id === prev) ? prev : (list[0]?.id ?? "")
-      );
-    });
+    getDocs(collection(db, "plans"))
+      .then((snap) => {
+        const list: PlanDoc[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              gb: typeof data.gb === "number" ? data.gb : 0,
+              prices:
+                data.prices && typeof data.prices === "object"
+                  ? (data.prices as Record<string, number>)
+                  : {},
+              extraDevicePrice:
+                typeof data.extraDevicePrice === "number"
+                  ? data.extraDevicePrice
+                  : 0,
+            };
+          })
+          .sort((a, b) => {
+            const aVal = a.gb === 0 ? Number.POSITIVE_INFINITY : a.gb;
+            const bVal = b.gb === 0 ? Number.POSITIVE_INFINITY : b.gb;
+            return aVal - bVal;
+          });
+        setPlans(list);
+        setSelectedPlanId((prev) =>
+          prev && list.some((p) => p.id === prev) ? prev : (list[0]?.id ?? "")
+        );
+      })
+      .catch(() => {});
 
-    const unsubInbounds = onSnapshot(collection(db, "inbounds"), (snap) => {
-      const list: InboundDoc[] = snap.docs
-        .map((d) => {
-          const data = d.data();
-          const id = typeof data.id === "number" ? data.id : Number(d.id);
-          const customName =
-            typeof data.displayName === "string" && data.displayName.trim()
-              ? data.displayName.trim()
-              : "";
-          const fallbackName =
-            typeof data.name === "string" && data.name.trim()
-              ? data.name.trim()
-              : `Server ${id}`;
-          return {
-            id,
-            name: customName || fallbackName,
-            enable: data.enable !== false,
-          };
-        })
-        .filter((inb) => Number.isInteger(inb.id) && inb.id > 0 && inb.enable)
-        .sort((a, b) => a.id - b.id);
-      setInbounds(list);
-      setSelectedInboundId((prev) =>
-        prev && list.some((i) => i.id === prev) ? prev : (list[0]?.id ?? null)
-      );
-    });
+    getDocs(collection(db, "inbounds"))
+      .then((snap) => {
+        const list: InboundDoc[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const id = typeof data.id === "number" ? data.id : Number(d.id);
+            const customName =
+              typeof data.displayName === "string" && data.displayName.trim()
+                ? data.displayName.trim()
+                : "";
+            const fallbackName =
+              typeof data.name === "string" && data.name.trim()
+                ? data.name.trim()
+                : `Server ${id}`;
+            return {
+              id,
+              name: customName || fallbackName,
+              enable: data.enable !== false,
+            };
+          })
+          .filter((inb) => Number.isInteger(inb.id) && inb.id > 0 && inb.enable)
+          .sort((a, b) => a.id - b.id);
+        setInbounds(list);
+        setSelectedInboundId((prev) =>
+          prev && list.some((i) => i.id === prev) ? prev : (list[0]?.id ?? null)
+        );
+      })
+      .catch(() => {});
 
     return () => {
       unsubUsers();
       unsubClients();
-      unsubPlans();
-      unsubInbounds();
     };
   }, []);
 

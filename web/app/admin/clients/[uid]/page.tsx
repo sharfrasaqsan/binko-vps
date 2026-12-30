@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import {
   collection,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   query,
@@ -164,24 +165,26 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       }
     );
 
-    const unsubPlans = onSnapshot(collection(db, "plans"), (snap) => {
-      const list: PlanDoc[] = snap.docs
-        .map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            gb: typeof data.gb === "number" ? data.gb : 0,
-            prices: {},
-            extraDevicePrice: 0,
-          };
-        })
-        .sort((a, b) => {
-          const aVal = a.gb === 0 ? Number.POSITIVE_INFINITY : a.gb;
-          const bVal = b.gb === 0 ? Number.POSITIVE_INFINITY : b.gb;
-          return aVal - bVal;
-        });
-      setPlans(list);
-    });
+    getDocs(collection(db, "plans"))
+      .then((snap) => {
+        const list: PlanDoc[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              gb: typeof data.gb === "number" ? data.gb : 0,
+              prices: {},
+              extraDevicePrice: 0,
+            };
+          })
+          .sort((a, b) => {
+            const aVal = a.gb === 0 ? Number.POSITIVE_INFINITY : a.gb;
+            const bVal = b.gb === 0 ? Number.POSITIVE_INFINITY : b.gb;
+            return aVal - bVal;
+          });
+        setPlans(list);
+      })
+      .catch(() => {});
 
     const unsubEdit = onSnapshot(doc(db, "clientEdits", uid), (snap) => {
       setEditSyncStatus(
@@ -206,7 +209,6 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       unsubOrder();
       unsubHistory();
       unsubTickets();
-      unsubPlans();
       unsubEdit();
       unsubDel();
     };

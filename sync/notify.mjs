@@ -45,18 +45,21 @@ export function buildExpiryMessage(stage, xuiName) {
 export async function processExpiryNotifications({
   db,
   messaging,
+  clientDocs,
   now = Date.now(),
   dryRun = false,
   log = console,
 }) {
   if (!messaging) return { sent: 0, skipped: 0, failed: 0 };
 
-  const clientsSnap = await db.collection("clients").get();
+  const docs = Array.isArray(clientDocs)
+    ? clientDocs
+    : (await db.collection("clients").get()).docs;
   let sent = 0;
   let skipped = 0;
   let failed = 0;
 
-  for (const docSnap of clientsSnap.docs) {
+  for (const docSnap of docs) {
     const data = docSnap.data() || {};
     if (data.serverMissing === true) {
       skipped += 1;

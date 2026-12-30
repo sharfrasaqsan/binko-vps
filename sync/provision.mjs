@@ -987,11 +987,14 @@ async function main() {
     notifyFailure,
   });
 
-  const resetResult = await processPeriodicResets({
-    db,
-    xui,
-    dryRun,
-  });
+  const shouldCheckResets = new Date().getUTCMinutes() % 15 === 0;
+  const resetResult = shouldCheckResets
+    ? await processPeriodicResets({
+        db,
+        xui,
+        dryRun,
+      })
+    : { resetCount: 0, failed: 0 };
 
   const deleteResult = await processClientDeletions({
     db,
@@ -1005,7 +1008,13 @@ async function main() {
     dryRun,
   });
 
-  if (!dryRun) {
+  const didMutate =
+    orderResult.processed +
+      resetResult.resetCount +
+      deleteResult.deleted +
+      editResult.applied >
+    0;
+  if (!dryRun && didMutate) {
     await db
       .collection("serverStats")
       .doc("health")
