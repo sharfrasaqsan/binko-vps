@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
+import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 
 const JWKS = createRemoteJWKSet(
   new URL(
@@ -76,12 +76,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const userLimit = checkRateLimit(`slips:sign:uid:${uid}`, 10, 10 * 60 * 1000);
-  const ipLimit = checkRateLimit(
-    `slips:sign:ip:${getClientIp(request)}`,
-    20,
-    10 * 60 * 1000
-  );
+  const [userLimit, ipLimit] = await Promise.all([
+    checkRateLimitAsync(`slips:sign:uid:${uid}`, 10, 10 * 60 * 1000),
+    checkRateLimitAsync(
+      `slips:sign:ip:${getClientIp(request)}`,
+      20,
+      10 * 60 * 1000
+    ),
+  ]);
   if (!userLimit.allowed || !ipLimit.allowed) {
     const retryAfter = Math.max(userLimit.retryAfterSec, ipLimit.retryAfterSec);
     return NextResponse.json(

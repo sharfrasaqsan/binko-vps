@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { v2 as cloudinary } from "cloudinary";
-import { cert, initializeApp } from "firebase-admin/app";
+import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { buildInitialKeyboard } from "./bot.mjs";
@@ -18,9 +18,12 @@ function requireEnv(name) {
 
 function initFirebase(credentialsPath) {
   const serviceAccount = JSON.parse(readFileSync(credentialsPath, "utf8"));
-  const app = initializeApp({
-    credential: cert(serviceAccount),
-  });
+  const app =
+    getApps().length > 0
+      ? getApps()[0]
+      : initializeApp({
+          credential: cert(serviceAccount),
+        });
   return {
     auth: getAuth(app),
     db: getFirestore(app),
@@ -130,7 +133,7 @@ async function resolvePlanAmount(db, planId, months, devices) {
   const extraRaw = planSnap.get("extraDevicePrice");
   const extraDevicePrice =
     typeof extraRaw === "number" && Number.isFinite(extraRaw) ? extraRaw : 0;
-  return base + (devices === 2 ? extraDevicePrice * months : 0);
+  return base + (devices === 3 ? extraDevicePrice * months : 0);
 }
 
 function formatCaption({
@@ -196,7 +199,7 @@ async function main() {
     const paymentReference = doc.get("paymentReference");
     const months = doc.get("months");
     const rawDevices = doc.get("devices");
-    const devices = rawDevices === 2 ? 2 : 1;
+    const devices = rawDevices === 3 ? 3 : rawDevices === 2 ? 2 : 1;
     const slipPublicId = doc.get("slipPublicId");
 
     try {

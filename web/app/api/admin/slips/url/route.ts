@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { v2 as cloudinary } from "cloudinary";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { checkRateLimitAsync } from "@/lib/rateLimit";
 
 const JWKS = createRemoteJWKSet(
   new URL(
@@ -10,6 +10,7 @@ const JWKS = createRemoteJWKSet(
 );
 
 const URL_TTL_SECONDS = 120;
+const SLIP_PUBLIC_ID_RE = /^slips\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,128}$/;
 
 export async function POST(request: Request) {
   const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim();
@@ -56,7 +57,11 @@ export async function POST(request: Request) {
     );
   }
 
-  const rate = checkRateLimit(`admin:slips:url:${adminUid}`, 30, 60 * 1000);
+  const rate = await checkRateLimitAsync(
+    `admin:slips:url:${adminUid}`,
+    30,
+    60 * 1000
+  );
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Too many slip requests. Please wait a moment." },
@@ -73,8 +78,8 @@ export async function POST(request: Request) {
 
   if (
     typeof body.slipPublicId !== "string" ||
-    !body.slipPublicId.startsWith("slips/") ||
-    body.slipPublicId.length > 512
+    body.slipPublicId.length > 512 ||
+    !SLIP_PUBLIC_ID_RE.test(body.slipPublicId)
   ) {
     return NextResponse.json(
       { error: "Invalid slipPublicId." },

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
+import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 
 export async function POST(request: Request) {
-  const rate = checkRateLimit(
+  const rate = await checkRateLimitAsync(
     `verify-human:ip:${getClientIp(request)}`,
     20,
     10 * 60 * 1000

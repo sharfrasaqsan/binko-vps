@@ -1,8 +1,14 @@
 import type { NextConfig } from "next";
 
+const isProd = process.env.NODE_ENV === "production";
+
+// CSP notes:
+// - 'unsafe-eval' is omitted in production (only needed by Next.js dev Fast Refresh).
+// - script-src 'unsafe-inline' is required for Next.js inline hydration/PPR scripts without per-request nonce middleware.
+// - style-src 'unsafe-inline' is required for Next.js runtime styles and dynamic inline style attributes (e.g., usage bars).
 const cspDirectives = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://apis.google.com https://www.gstatic.com https://www.google.com",
+  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"} https://challenges.cloudflare.com https://apis.google.com https://www.gstatic.com https://www.google.com`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://res.cloudinary.com https://*.googleusercontent.com",
   "font-src 'self' data:",

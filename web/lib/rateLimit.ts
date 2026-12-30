@@ -1,3 +1,16 @@
+export interface RateLimitResult {
+  allowed: boolean;
+  retryAfterSec: number;
+}
+
+export interface RateLimitStore {
+  check(
+    key: string,
+    limit: number,
+    windowMs: number
+  ): Promise<RateLimitResult>;
+}
+
 interface RateBucket {
   count: number;
   resetAt: number;
@@ -29,7 +42,7 @@ export function checkRateLimit(
   key: string,
   limit: number,
   windowMs: number
-): { allowed: boolean; retryAfterSec: number } {
+): RateLimitResult {
   const now = Date.now();
   pruneExpired(now);
 
@@ -49,4 +62,91 @@ export function checkRateLimit(
 
   existing.count += 1;
   return { allowed: true, retryAfterSec: 0 };
+}
+
+export function createInMemoryRateLimitStore(): RateLimitStore {
+  return {
+    async check(key, limit, windowMs) {
+      return checkRateLimit(key, limit, windowMs);
+    },
+  };
+}
+
+export function createUpstashRateLimitStore(
+  restUrl: string,
+  restToken: string
+): RateLimitStore {
+  const baseUrl = restUrl.replace(/\/+$/, "");
+
+  return {
+    async check(key, limit, windowMs) {
+      const redisKey = `rl:${key}`;
+      try {
+        const res = await fetch(`${baseUrl}/pipeline`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${restToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify([
+            ["INCR", redisKey],
+            ["PTTL", redisKey],
+          ]),
+          signal: AbortSignal.timeout(3_000),
+        });
+        if (!res.ok) {
+          return checkRateLimit(key, limit, windowMs);
+        }
+        const results = (await res.json()) as Array<{ result?: unknown }>;
+        const count = Number(results?.[0]?.result ?? 0);
+        let pttl = Number(results?.[1]?.result ?? -1);
+
+        if (count === 1 || pttl < 0) {
+          await fetch(`${baseUrl}/pexpire/${encodeURIComponent(redisKey)}/${Math.max(1, Math.floor(windowMs))}`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${restToken}` },
+            signal: AbortSignal.timeout(3_000),
+          }).catch(() => {});
+          pttl = windowMs;
+        }
+
+        if (count > limit) {
+          return {
+            allowed: false,
+            retryAfterSec: Math.max(1, Math.ceil(pttl / 1000)),
+          };
+        }
+        return { allowed: true, retryAfterSec: 0 };
+      } catch {
+        return checkRateLimit(key, limit, windowMs);
+      }
+    },
+  };
+}
+
+const inMemoryStore = createInMemoryRateLimitStore();
+let cachedUpstashKey: string | null = null;
+let cachedUpstashStore: RateLimitStore | null = null;
+
+export function getDefaultRateLimitStore(): RateLimitStore {
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (!url || !token) return inMemoryStore;
+
+  const cacheKey = `${url}:${token}`;
+  if (cachedUpstashStore && cachedUpstashKey === cacheKey) {
+    return cachedUpstashStore;
+  }
+  cachedUpstashKey = cacheKey;
+  cachedUpstashStore = createUpstashRateLimitStore(url, token);
+  return cachedUpstashStore;
+}
+
+export async function checkRateLimitAsync(
+  key: string,
+  limit: number,
+  windowMs: number,
+  store: RateLimitStore = getDefaultRateLimitStore()
+): Promise<RateLimitResult> {
+  return store.check(key, limit, windowMs);
 }

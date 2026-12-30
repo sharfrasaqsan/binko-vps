@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { cert, initializeApp } from "firebase-admin/app";
+import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
 const DRY_RUN = process.argv.includes("--dry-run");
@@ -16,9 +16,12 @@ function requireEnv(name) {
 
 function initFirestore(credentialsPath) {
   const serviceAccount = JSON.parse(readFileSync(credentialsPath, "utf8"));
-  const app = initializeApp({
-    credential: cert(serviceAccount),
-  });
+  const app =
+    getApps().length > 0
+      ? getApps()[0]
+      : initializeApp({
+          credential: cert(serviceAccount),
+        });
   return getFirestore(app);
 }
 
