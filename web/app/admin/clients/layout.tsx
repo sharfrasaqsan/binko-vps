@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Admin Clients",
-  description: "View client data usage, subscriptions, and profiles",
+  title: "Admin Accounts",
+  description: "View customer accounts, VPN connections, and usage",
   robots: { index: false, follow: false },
 };
 

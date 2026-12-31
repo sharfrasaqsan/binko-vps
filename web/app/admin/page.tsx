@@ -66,7 +66,27 @@ function buildExpiryWhatsAppUrl(phoneDigits: string, client: AdminClientDoc): st
   const name = client.name || client.xuiName || "there";
   const plan = formatPlanName(client.planId);
   const endDate = formatAdminMsDate(client.expiry);
-  const text = `Hi ${name}, your Binko ${plan} plan ends on ${endDate}. Renew anytime on your Binko dashboard to stay connected.`;
+  const appUrl =
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    (typeof window !== "undefined" ? window.location.origin : "") ||
+    "https://binko-vps.vercel.app";
+  const renewParams = new URLSearchParams();
+  if (client.id) renewParams.set("renewClientId", client.id);
+  if (client.planId) renewParams.set("planId", client.planId);
+  if (client.devices === 1 || client.devices === 2 || client.devices === 3) {
+    renewParams.set("devices", String(client.devices));
+  }
+  const query = renewParams.toString();
+  const renewUrl = `${appUrl.replace(/\/+$/, "")}/plans${
+    query ? `?${query}` : ""
+  }`;
+  const text = [
+    `Hi ${name},`,
+    "",
+    `Your Binko *${plan}* plan ends on *${endDate}*.`,
+    "Renew anytime from your dashboard to stay connected without interruption:",
+    renewUrl,
+  ].join("\n");
   return `https://wa.me/${phoneDigits}?text=${encodeURIComponent(text)}`;
 }
 
