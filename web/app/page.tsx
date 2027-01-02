@@ -7,6 +7,7 @@ import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import {
   collection,
   doc,
+  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
@@ -54,13 +55,14 @@ export default function DashboardPage() {
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
   const [docError, setDocError] = useState<string | null>(null);
   const [orders, setOrders] = useState<OrderDoc[]>([]);
+  const [plansGbMap, setPlansGbMap] = useState<Record<string, number>>({});
   const [orderLoading, setOrderLoading] = useState(true);
   const [dismissedOrderIds, setDismissedOrderIds] = useState<string[]>([]);
   const [nowMs, setNowMs] = useState<number | null>(null);
   const [confirmDeleteSub, setConfirmDeleteSub] = useState(false);
   const [deletingSub, setDeletingSub] = useState(false);
   const [deleteSubError, setDeleteSubError] = useState<string | null>(null);
-  const [deleteQueuedId, setDeleteQueuedId] = useState<string | null>(null);
+  const [deleteQueuedIds, setDeleteQueuedIds] = useState<string[]>([]);
 
   useEffect(() => {
     const initialId = setTimeout(() => {
@@ -115,7 +117,9 @@ export default function DashboardPage() {
       for (const item of queryDocs) {
         if (!item.serverMissing) map.set(item.id, item);
       }
-      const list = Array.from(map.values());
+      const list = Array.from(map.values()).sort((a, b) =>
+        (a.xuiName || a.id).localeCompare(b.xuiName || b.id)
+      );
       setSubscriptions(list);
       setSelectedSubId((prev) =>
         prev && list.some((s) => s.id === prev) ? prev : list[0]?.id ?? null
@@ -158,7 +162,25 @@ export default function DashboardPage() {
       }
     );
 
+    let cancelled = false;
+    void getDocs(collection(db, "plans"))
+      .then((snap) => {
+        if (cancelled) return;
+        const map: Record<string, number> = {};
+        for (const d of snap.docs) {
+          const data = d.data() as { gb?: unknown };
+          if (typeof data.gb === "number") {
+            map[d.id] = data.gb;
+          }
+        }
+        setPlansGbMap(map);
+      })
+      .catch(() => {
+        // Non-blocking: falls back to inferPlanGb
+      });
+
     return () => {
+      cancelled = true;
       unsubQuery();
       unsubLegacy();
     };
@@ -225,7 +247,9 @@ export default function DashboardPage() {
         status: "pending",
         createdAt: serverTimestamp(),
       });
-      setDeleteQueuedId(record.id);
+      setDeleteQueuedIds((prev) =>
+        prev.includes(record.id) ? prev : [...prev, record.id]
+      );
       setConfirmDeleteSub(false);
     } catch {
       setDeleteSubError(
@@ -443,6 +467,7 @@ export default function DashboardPage() {
               <OrderStatusCard
                 key={ord.id ?? ord.planId}
                 order={ord}
+                planGb={ord.planId ? plansGbMap[ord.planId] : undefined}
                 onDismiss={
                   (ord.status === "rejected" || ord.status === "failed") &&
                   ord.id
@@ -484,6 +509,7 @@ export default function DashboardPage() {
             <OrderStatusCard
               key={ord.id ?? ord.planId}
               order={ord}
+              planGb={ord.planId ? plansGbMap[ord.planId] : undefined}
               onDismiss={
                 (ord.status === "rejected" || ord.status === "failed") && ord.id
                   ? () => dismissOrderNotice(ord.id)
@@ -516,7 +542,11 @@ export default function DashboardPage() {
                       type="button"
                       role="tab"
                       aria-selected={active}
-                      onClick={() => setSelectedSubId(sub.id)}
+                      onClick={() => {
+                        setSelectedSubId(sub.id);
+                        setConfirmDeleteSub(false);
+                        setDeleteSubError(null);
+                      }}
                       className={`-mb-px border-b-2 pb-2.5 text-xs font-medium transition-colors motion-reduce:transition-none ${
                         active
                           ? "border-foreground text-foreground"
@@ -551,6 +581,7 @@ export default function DashboardPage() {
                 <OrderStatusCard
                   key={ord.id ?? ord.planId}
                   order={ord}
+                  planGb={ord.planId ? plansGbMap[ord.planId] : undefined}
                   onDismiss={
                     (ord.status === "rejected" || ord.status === "failed") &&
                     ord.id
@@ -643,7 +674,7 @@ export default function DashboardPage() {
                   {deleteSubError && (
                     <p className="mt-2 text-danger-text">{deleteSubError}</p>
                   )}
-                  {deleteQueuedId === record.id ? (
+                  {deleteQueuedIds.includes(record.id) ? (
                     <p className="mt-2 font-medium text-teal-text">
                       Deletion queued — this connection will be removed shortly.
                     </p>

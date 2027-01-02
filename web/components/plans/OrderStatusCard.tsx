@@ -43,6 +43,7 @@ export function shouldShowClosedOrder(
 
 interface OrderStatusCardProps {
   order: OrderDoc;
+  planGb?: number;
   onDismiss?: () => void;
 }
 
@@ -347,7 +348,11 @@ function StageAnimation({ status }: { status: OrderStatus | undefined }) {
 
 const PIPELINE_STEPS = ["Review", "Approved", "Building", "Ready"] as const;
 
-export function OrderStatusCard({ order, onDismiss }: OrderStatusCardProps) {
+export function OrderStatusCard({
+  order,
+  planGb,
+  onDismiss,
+}: OrderStatusCardProps) {
   const style = getOrderStatusStyle(order.status);
   const trimmedError = order.rejectionReason?.trim() || order.error?.trim() || "";
   const rejectionReason =
@@ -452,7 +457,7 @@ export function OrderStatusCard({ order, onDismiss }: OrderStatusCardProps) {
           <div className="min-w-0 flex-1">
             <dt className="text-muted">Plan</dt>
             <dd className="mt-0.5 font-medium text-foreground">
-              {formatOrderSummary(order.planId, order.months, order.devices)}
+              {formatOrderSummary(order.planId, order.months, order.devices, planGb)}
             </dd>
           </div>
           {typeof order.amount === "number" && (

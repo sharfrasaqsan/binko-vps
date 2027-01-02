@@ -7,6 +7,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -127,8 +128,10 @@ function AdminLeadsContent() {
   useEffect(() => {
     const db = getFirebaseDb();
 
+    let cancelled = false;
     const ready = new Set<string>();
     const markReady = (key: string) => {
+      if (cancelled) return;
       ready.add(key);
       if (ready.size >= 5) {
         setLoading(false);
@@ -136,6 +139,7 @@ function AdminLeadsContent() {
     };
 
     const onSecondaryError = (key: string) => () => {
+      if (cancelled) return;
       setError("Some pipeline data could not be loaded.");
       markReady(key);
     };
@@ -159,9 +163,9 @@ function AdminLeadsContent() {
       }
     );
 
-    const unsubUsers = onSnapshot(
-      query(collection(db, "users"), limit(500)),
-      (snap) => {
+    getDocs(query(collection(db, "users"), limit(500)))
+      .then((snap) => {
+        if (cancelled) return;
         setNowMs(Date.now());
         setUsers(
           snap.docs.map((d) => ({
@@ -170,13 +174,12 @@ function AdminLeadsContent() {
           }))
         );
         markReady("users");
-      },
-      onSecondaryError("users")
-    );
+      })
+      .catch(onSecondaryError("users"));
 
-    const unsubClients = onSnapshot(
-      query(collection(db, "clients"), limit(500)),
-      (snap) => {
+    getDocs(query(collection(db, "clients"), limit(500)))
+      .then((snap) => {
+        if (cancelled) return;
         setNowMs(Date.now());
         setClients(
           snap.docs.map((d) => ({
@@ -185,13 +188,12 @@ function AdminLeadsContent() {
           }))
         );
         markReady("clients");
-      },
-      onSecondaryError("clients")
-    );
+      })
+      .catch(onSecondaryError("clients"));
 
-    const unsubOrders = onSnapshot(
-      query(collection(db, "orders"), limit(200)),
-      (snap) => {
+    getDocs(query(collection(db, "orders"), limit(200)))
+      .then((snap) => {
+        if (cancelled) return;
         setNowMs(Date.now());
         setOrders(
           snap.docs.map((d) => ({
@@ -200,17 +202,18 @@ function AdminLeadsContent() {
           }))
         );
         markReady("orders");
-      },
-      onSecondaryError("orders")
-    );
+      })
+      .catch(onSecondaryError("orders"));
 
-    const unsubHistory = onSnapshot(
+    getDocs(
       query(
         collection(db, "orderHistory"),
         orderBy("completedAt", "desc"),
         limit(200)
-      ),
-      (snap) => {
+      )
+    )
+      .then((snap) => {
+        if (cancelled) return;
         setHistory(
           snap.docs.map((d) => ({
             id: d.id,
@@ -218,22 +221,24 @@ function AdminLeadsContent() {
           }))
         );
         markReady("history");
-      },
-      onSecondaryError("history")
-    );
+      })
+      .catch(onSecondaryError("history"));
 
     return () => {
+      cancelled = true;
       unsubLeads();
-      unsubUsers();
-      unsubClients();
-      unsubOrders();
-      unsubHistory();
     };
   }, []);
 
   const pipelineItems = useMemo(() => {
     const userMap = new Map(users.map((u) => [u.id, u]));
-    const clientMap = new Map(clients.map((c) => [c.id, c]));
+    const clientsByUid = new Map<string, AdminClientDoc[]>();
+    for (const c of clients) {
+      const ownerUid = c.uid || c.id;
+      const list = clientsByUid.get(ownerUid) ?? [];
+      list.push(c);
+      clientsByUid.set(ownerUid, list);
+    }
     const orderMap = new Map<string, AdminOrderDoc>();
     for (const o of orders) {
       const ownerUid = o.uid || o.id;
@@ -257,7 +262,7 @@ function AdminLeadsContent() {
 
     const uids = new Set<string>([
       ...users.map((u) => u.id),
-      ...clients.map((c) => c.uid || c.id),
+      ...Array.from(clientsByUid.keys()),
       ...Array.from(orderMap.keys()),
       ...Array.from(historyByUid.keys()),
     ]);
@@ -266,23 +271,30 @@ function AdminLeadsContent() {
 
     for (const uid of uids) {
       const u = userMap.get(uid);
-      const c = clientMap.get(uid);
+      const userClients = clientsByUid.get(uid) ?? [];
+      const activeUserClients = userClients.filter((c) => !c.serverMissing);
+      const c = activeUserClients[0] ?? userClients[0];
       const o = orderMap.get(uid);
       const hList = historyByUid.get(uid) ?? [];
       const latestHistory = hList[0];
 
+      const clientActivityMs = userClients.reduce((maxMs, client) => {
+        const updated = client.updatedAt?.toMillis?.() ?? 0;
+        const expiry = typeof client.expiry === "number" ? client.expiry : 0;
+        return Math.max(maxMs, updated, expiry);
+      }, 0);
+
       const lastActivityMs = Math.max(
         u?.updatedAt?.toMillis?.() ?? 0,
-        c?.updatedAt?.toMillis?.() ?? 0,
-        typeof c?.expiry === "number" ? c.expiry : 0,
+        clientActivityMs,
         o?.createdAt?.toMillis?.() ?? 0,
         latestHistory?.completedAt?.toMillis?.() ??
           latestHistory?.createdAt?.toMillis?.() ??
           0
       );
 
-      const isActiveClient = Boolean(
-        c && (!c.expiry || c.expiry > nowMs)
+      const isActiveClient = activeUserClients.some(
+        (client) => !client.expiry || client.expiry > nowMs
       );
       const hasCompletedHistory = hList.some(
         (item) => (item.status ?? "completed") === "completed"
@@ -316,15 +328,23 @@ function AdminLeadsContent() {
         uid;
 
       const contactText =
-        u?.phone ||
-        c?.phone ||
-        o?.customerEmail ||
-        latestHistory?.customerEmail ||
-        c?.email ||
-        uid;
+        u?.phone?.trim() ||
+        userClients.find((cl) => cl.phone?.trim())?.phone?.trim() ||
+        o?.customerPhone?.trim() ||
+        hList.find((h) => h.customerPhone?.trim())?.customerPhone?.trim() ||
+        o?.customerEmail?.trim() ||
+        hList.find((h) => h.customerEmail?.trim())?.customerEmail?.trim() ||
+        userClients.find((cl) => cl.email?.trim())?.email?.trim() ||
+        "—";
 
       const planNote = c?.planId
-        ? `${formatPlanName(c.planId)} · ${formatConnectionsLabel(c.devices)}`
+        ? `${
+            activeUserClients.length > 1
+              ? `${activeUserClients.length} connections · `
+              : ""
+          }${formatPlanName(c.planId)} · ${formatConnectionsLabel(c.devices)}`
+        : activeUserClients.length > 1
+        ? `${activeUserClients.length} connections`
         : o?.planId
         ? `Order (${o.status}): ${formatPlanName(o.planId)}`
         : "Signed up · no order yet";
@@ -339,7 +359,7 @@ function AdminLeadsContent() {
         stage,
         notes: planNote,
         activityMs: lastActivityMs,
-        hasClientDoc: Boolean(c),
+        hasClientDoc: userClients.length > 0,
       });
     }
 
@@ -777,9 +797,9 @@ function AdminLeadsContent() {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       {item.kind === "customer" ? (
-                        item.hasClientDoc && item.uid ? (
+                        item.uid ? (
                           <Link
-                            href={`/admin/clients/${encodeURIComponent(
+                            href={`/admin/accounts/${encodeURIComponent(
                               item.uid
                             )}`}
                             className="font-medium text-brand-text hover:underline"
@@ -867,9 +887,9 @@ function AdminLeadsContent() {
                       {formatMsDate(item.activityMs)}
                     </span>
                     {item.kind === "customer" ? (
-                      item.hasClientDoc && item.uid ? (
+                      item.uid ? (
                         <Link
-                          href={`/admin/clients/${encodeURIComponent(
+                          href={`/admin/accounts/${encodeURIComponent(
                             item.uid
                           )}`}
                           className="font-medium text-brand-text hover:underline"

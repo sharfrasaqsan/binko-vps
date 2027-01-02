@@ -42,14 +42,15 @@ function findClientPhone(
   userProfiles: Record<string, { name?: string; phone?: string }>,
   leads: LeadDoc[]
 ): string {
-  const fromUserProfile = extractPhoneDigits(userProfiles[client.id]?.phone);
+  const ownerUid = client.uid || client.id;
+  const fromUserProfile = extractPhoneDigits(userProfiles[ownerUid]?.phone);
   if (fromUserProfile) return fromUserProfile;
 
   const direct = extractPhoneDigits(client.phone);
   if (direct) return direct;
 
   const clientName = (
-    userProfiles[client.id]?.name ||
+    userProfiles[ownerUid]?.name ||
     client.name ||
     client.xuiName ||
     ""
@@ -139,8 +140,10 @@ function AdminDashboardContent() {
       new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
     );
 
+    let cancelled = false;
     const ready = new Set<string>();
     const markReady = (key: string) => {
+      if (cancelled) return;
       ready.add(key);
       if (ready.size >= 8) {
         setLoading(false);
@@ -148,12 +151,17 @@ function AdminDashboardContent() {
     };
 
     const onListenerError = (key: string) => () => {
+      if (cancelled) return;
       setError("Some dashboard data could not be loaded. Please refresh.");
       markReady(key);
     };
 
     const unsubOrders = onSnapshot(
-      query(collection(db, "orders"), limit(200)),
+      query(
+        collection(db, "orders"),
+        where("status", "in", ["pending", "approved", "processing", "failed"]),
+        limit(200)
+      ),
       (snap) => {
         setOrders(
           snap.docs
@@ -201,9 +209,11 @@ function AdminDashboardContent() {
       onListenerError("tickets")
     );
 
-    const unsubLeads = onSnapshot(
-      query(collection(db, "leads"), orderBy("updatedAt", "desc"), limit(50)),
-      (snap) => {
+    getDocs(
+      query(collection(db, "leads"), orderBy("updatedAt", "desc"), limit(50))
+    )
+      .then((snap) => {
+        if (cancelled) return;
         setLeads(
           snap.docs.map((d) => ({
             id: d.id,
@@ -211,9 +221,8 @@ function AdminDashboardContent() {
           }))
         );
         markReady("leads");
-      },
-      onListenerError("leads")
-    );
+      })
+      .catch(onListenerError("leads"));
 
     const unsubMonthHistory = onSnapshot(
       query(
@@ -263,9 +272,9 @@ function AdminDashboardContent() {
       }
     );
 
-    const unsubUsers = onSnapshot(
-      query(collection(db, "users"), limit(500)),
-      (snap) => {
+    getDocs(query(collection(db, "users"), limit(500)))
+      .then((snap) => {
+        if (cancelled) return;
         const map: Record<
           string,
           { name?: string; phone?: string; isPersonal?: boolean }
@@ -279,12 +288,12 @@ function AdminDashboardContent() {
         }
         setUserProfiles(map);
         markReady("users");
-      },
-      onListenerError("users")
-    );
+      })
+      .catch(onListenerError("users"));
 
     getDocs(collection(db, "plans"))
       .then((snap) => {
+        if (cancelled) return;
         const map: Record<string, number> = {};
         for (const d of snap.docs) {
           const gb = d.data()?.gb;
@@ -294,15 +303,19 @@ function AdminDashboardContent() {
       })
       .catch(() => {});
 
+    const nowInitTimer = setTimeout(() => setNowMs(Date.now()), 0);
+    const nowInterval = setInterval(() => setNowMs(Date.now()), 60_000);
+
     return () => {
+      cancelled = true;
+      clearTimeout(nowInitTimer);
+      clearInterval(nowInterval);
       unsubOrders();
       unsubClients();
       unsubTickets();
-      unsubLeads();
       unsubMonthHistory();
       unsubBandwidth();
       unsubHealth();
-      unsubUsers();
     };
   }, []);
 
@@ -328,6 +341,7 @@ function AdminDashboardContent() {
   const commercialClients = useMemo(
     () =>
       clients.filter((c) => {
+        if (c.serverMissing === true) return false;
         const ownerUid = c.uid || c.id;
         return userProfiles[ownerUid]?.isPersonal !== true;
       }),

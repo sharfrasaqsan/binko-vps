@@ -46,7 +46,7 @@ function toLocalDatetimeInput(ms: number | undefined): string {
   )}:${pad(d.getMinutes())}`;
 }
 
-function AdminClientProfileContent({ uid }: { uid: string }) {
+function AdminClientProfileContent({ clientId }: { clientId: string }) {
   const [client, setClient] = useState<AdminClientDoc | null>(null);
   const [userProfile, setUserProfile] = useState<{
     name?: string;
@@ -88,7 +88,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
     const db = getFirebaseDb();
 
     const unsubClient = onSnapshot(
-      doc(db, "clients", uid),
+      doc(db, "clients", clientId),
       (snap) => {
         setError(null);
         setNowMs(Date.now());
@@ -116,22 +116,92 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       }
     );
 
-    const unsubUser = onSnapshot(doc(db, "users", uid), (snap) => {
+    let cancelled = false;
+    getDocs(collection(db, "plans"))
+      .then((snap) => {
+        if (cancelled) return;
+        const list: PlanDoc[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              gb: typeof data.gb === "number" ? data.gb : 0,
+              prices: {},
+              extraDevicePrice: 0,
+            };
+          })
+          .sort((a, b) => {
+            const aVal = a.gb === 0 ? Number.POSITIVE_INFINITY : a.gb;
+            const bVal = b.gb === 0 ? Number.POSITIVE_INFINITY : b.gb;
+            return aVal - bVal;
+          });
+        setPlans(list);
+      })
+      .catch(() => {});
+
+    const unsubEdit = onSnapshot(doc(db, "clientEdits", clientId), (snap) => {
+      setEditSyncStatus(
+        snap.exists()
+          ? (snap.data() as { status?: string; error?: string })
+          : null
+      );
+    });
+
+    const unsubDel = onSnapshot(doc(db, "clientDeletions", clientId), (snap) => {
+      if (snap.exists()) {
+        const d = snap.data() as { status?: string };
+        setRevokeStatus(d.status ?? null);
+      } else {
+        setRevokeStatus(null);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unsubClient();
+      unsubEdit();
+      unsubDel();
+    };
+  }, [clientId]);
+
+  const ownerUid = client ? client.uid || client.id : null;
+
+  useEffect(() => {
+    if (!ownerUid) return;
+    const db = getFirebaseDb();
+
+    const unsubUser = onSnapshot(doc(db, "users", ownerUid), (snap) => {
       setUserProfile(
         snap.exists() ? (snap.data() as { name?: string; phone?: string }) : null
       );
     });
 
-    const unsubOrder = onSnapshot(doc(db, "orders", uid), (snap) => {
-      setCurrentOrder(
-        snap.exists()
-          ? { id: snap.id, ...(snap.data() as Omit<AdminOrderDoc, "id">) }
-          : null
-      );
-    });
+    const unsubOrders = onSnapshot(
+      query(collection(db, "orders"), where("uid", "==", ownerUid), limit(20)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<AdminOrderDoc, "id">),
+          }))
+          .sort(
+            (a, b) =>
+              (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
+          );
+        const forThisClient = list.find(
+          (o) => o.targetClientId === clientId || o.id === clientId
+        );
+        setCurrentOrder(forThisClient ?? list[0] ?? null);
+      },
+      () => {}
+    );
 
     const unsubHistory = onSnapshot(
-      query(collection(db, "orderHistory"), where("uid", "==", uid), limit(100)),
+      query(
+        collection(db, "orderHistory"),
+        where("uid", "==", ownerUid),
+        limit(100)
+      ),
       (snap) => {
         setHistory(
           snap.docs
@@ -152,7 +222,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
     );
 
     const unsubTickets = onSnapshot(
-      query(collection(db, "tickets"), where("uid", "==", uid), limit(100)),
+      query(collection(db, "tickets"), where("uid", "==", ownerUid), limit(100)),
       (snap) => {
         setTickets(
           snap.docs
@@ -169,54 +239,13 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
       }
     );
 
-    getDocs(collection(db, "plans"))
-      .then((snap) => {
-        const list: PlanDoc[] = snap.docs
-          .map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              gb: typeof data.gb === "number" ? data.gb : 0,
-              prices: {},
-              extraDevicePrice: 0,
-            };
-          })
-          .sort((a, b) => {
-            const aVal = a.gb === 0 ? Number.POSITIVE_INFINITY : a.gb;
-            const bVal = b.gb === 0 ? Number.POSITIVE_INFINITY : b.gb;
-            return aVal - bVal;
-          });
-        setPlans(list);
-      })
-      .catch(() => {});
-
-    const unsubEdit = onSnapshot(doc(db, "clientEdits", uid), (snap) => {
-      setEditSyncStatus(
-        snap.exists()
-          ? (snap.data() as { status?: string; error?: string })
-          : null
-      );
-    });
-
-    const unsubDel = onSnapshot(doc(db, "clientDeletions", uid), (snap) => {
-      if (snap.exists()) {
-        const d = snap.data() as { status?: string };
-        setRevokeStatus(d.status ?? null);
-      } else {
-        setRevokeStatus(null);
-      }
-    });
-
     return () => {
-      unsubClient();
       unsubUser();
-      unsubOrder();
+      unsubOrders();
       unsubHistory();
       unsubTickets();
-      unsubEdit();
-      unsubDel();
     };
-  }, [uid]);
+  }, [ownerUid, clientId]);
 
   async function handleSavePhone(e: React.FormEvent) {
     e.preventDefault();
@@ -225,7 +254,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
     setSavingPhone(true);
     try {
       const db = getFirebaseDb();
-      await updateDoc(doc(db, "clients", uid), {
+      await updateDoc(doc(db, "clients", clientId), {
         phone: phoneInput.trim().slice(0, 32),
       });
       setPhoneSaved(true);
@@ -281,16 +310,17 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
     setSavingEdit(true);
     try {
       const db = getFirebaseDb();
-      await updateDoc(doc(db, "clients", uid), {
+      await updateDoc(doc(db, "clients", clientId), {
         planId: editPlanId,
         devices: editDevices,
         limit: limitBytes,
         expiry: expiryRounded,
         paidUntil: expiryRounded,
         manualOverride: editManualOverride,
+        pendingPanelSync: true,
       });
-      await setDoc(doc(db, "clientEdits", uid), {
-        clientId: uid,
+      await setDoc(doc(db, "clientEdits", clientId), {
+        clientId,
         planId: editPlanId,
         devices: editDevices,
         limit: limitBytes,
@@ -337,7 +367,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
   if (!client) {
     return (
       <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
-        Client record not found for UID <code className="text-foreground">{uid}</code>.
+        Client record not found for ID <code className="text-foreground">{clientId}</code>.
       </div>
     );
   }
@@ -519,7 +549,13 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                   </p>
                 )}
               </div>
-              {confirmRevoke ? (
+              {revokeStatus === "pending" || revokeStatus === "completed" ? (
+                <span className="shrink-0 self-start rounded-full border border-border bg-surface px-3 py-1.5 text-[11px] font-medium text-muted sm:self-center">
+                  {revokeStatus === "pending"
+                    ? "Deletion queued..."
+                    : "Deleted from server"}
+                </span>
+              ) : confirmRevoke ? (
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
@@ -544,7 +580,9 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                   onClick={() => setConfirmRevoke(true)}
                   className="shrink-0 self-start rounded-xl border border-danger/40 bg-surface px-3.5 py-1.5 font-semibold text-danger-text hover:bg-danger-soft/40 sm:self-center"
                 >
-                  Delete from server
+                  {revokeStatus === "failed"
+                    ? "Retry delete"
+                    : "Delete from server"}
                 </button>
               )}
             </div>
@@ -819,7 +857,10 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                     >
                       <div>
                         <p className="font-semibold text-foreground">
-                          {formatPlanName(item.planId)}
+                          {formatPlanName(
+                            item.planId,
+                            plans.find((p) => p.id === item.planId)?.gb
+                          )}
                         </p>
                         <p className="text-muted">
                           {item.months ?? "—"}{" "}
@@ -909,8 +950,8 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
 
 function AdminClientProfileWithParams() {
   const params = useParams<{ uid: string }>();
-  const uid = decodeURIComponent(params.uid);
-  return <AdminClientProfileContent uid={uid} />;
+  const clientId = decodeURIComponent(params.uid);
+  return <AdminClientProfileContent clientId={clientId} />;
 }
 
 export default function AdminClientDetailPage() {

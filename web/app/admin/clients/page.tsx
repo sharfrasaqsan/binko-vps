@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { collection, getDocs, limit, onSnapshot, query } from "firebase/firestore";
+import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
 import { AdminGuard } from "@/components/admin/AdminGuard";
 import { ListSkeleton } from "@/components/LoadingSkeleton";
@@ -61,20 +61,23 @@ function AdminAccountsContent() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [nowMs, setNowMs] = useState(0);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     const db = getFirebaseDb();
+    let cancelled = false;
     const ready = new Set<string>();
     const markReady = (key: string) => {
+      if (cancelled) return;
       ready.add(key);
       if (ready.size >= 5) {
         setLoading(false);
       }
     };
 
-    const unsubClients = onSnapshot(
-      query(collection(db, "clients"), limit(500)),
-      (snap) => {
+    getDocs(query(collection(db, "clients"), limit(500)))
+      .then((snap) => {
+        if (cancelled) return;
         setError(null);
         setNowMs(Date.now());
         setClients(
@@ -84,16 +87,16 @@ function AdminAccountsContent() {
           }))
         );
         markReady("clients");
-      },
-      () => {
+      })
+      .catch(() => {
+        if (cancelled) return;
         setError("Could not load accounts. Check Firestore rules.");
         markReady("clients");
-      }
-    );
+      });
 
-    const unsubUsers = onSnapshot(
-      query(collection(db, "users"), limit(500)),
-      (snap) => {
+    getDocs(query(collection(db, "users"), limit(500)))
+      .then((snap) => {
+        if (cancelled) return;
         setUsers(
           snap.docs.map((d) => ({
             id: d.id,
@@ -106,13 +109,18 @@ function AdminAccountsContent() {
           }))
         );
         markReady("users");
-      },
-      () => markReady("users")
-    );
+      })
+      .catch(() => markReady("users"));
 
-    const unsubHistory = onSnapshot(
-      query(collection(db, "orderHistory"), limit(500)),
-      (snap) => {
+    getDocs(
+      query(
+        collection(db, "orderHistory"),
+        orderBy("completedAt", "desc"),
+        limit(500)
+      )
+    )
+      .then((snap) => {
+        if (cancelled) return;
         setHistory(
           snap.docs.map((d) => ({
             id: d.id,
@@ -120,12 +128,12 @@ function AdminAccountsContent() {
           }))
         );
         markReady("history");
-      },
-      () => markReady("history")
-    );
+      })
+      .catch(() => markReady("history"));
 
     getDocs(collection(db, "plans"))
       .then((snap) => {
+        if (cancelled) return;
         const map: Record<string, number> = {};
         for (const d of snap.docs) {
           const gb = d.data()?.gb;
@@ -138,6 +146,7 @@ function AdminAccountsContent() {
 
     getDocs(collection(db, "inbounds"))
       .then((snap) => {
+        if (cancelled) return;
         const map: Record<number, string> = {};
         for (const d of snap.docs) {
           const data = d.data() as {
@@ -163,12 +172,10 @@ function AdminAccountsContent() {
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);
 
     return () => {
+      cancelled = true;
       clearInterval(timer);
-      unsubClients();
-      unsubUsers();
-      unsubHistory();
     };
-  }, []);
+  }, [refreshTick]);
 
   const accounts = useMemo(() => {
     const connByUid = new Map<string, AdminClientDoc[]>();
@@ -183,13 +190,10 @@ function AdminAccountsContent() {
     for (const h of history) {
       const ownerUid = h.uid;
       if (!ownerUid) continue;
+      if ((h.status ?? "completed") !== "completed") continue;
       const cur = spentByUid.get(ownerUid) ?? { orders: 0, spent: 0 };
       cur.orders += 1;
-      if (
-        (h.status ?? "completed") === "completed" &&
-        !h.isPersonal &&
-        typeof h.amount === "number"
-      ) {
+      if (!h.isPersonal && typeof h.amount === "number") {
         cur.spent += h.amount;
       }
       spentByUid.set(ownerUid, cur);
@@ -342,7 +346,7 @@ function AdminAccountsContent() {
           className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-xs text-foreground placeholder:text-muted focus:border-foreground focus:outline-none sm:max-w-sm"
         />
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
               ["all", `All (${accounts.length})`],
@@ -375,6 +379,17 @@ function AdminAccountsContent() {
               {label}
             </button>
           ))}
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => {
+              setLoading(true);
+              setRefreshTick((t) => t + 1);
+            }}
+            className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-60 motion-reduce:transition-none"
+          >
+            {loading ? "Refreshing..." : "Refresh"}
+          </button>
         </div>
       </div>
 
@@ -408,22 +423,27 @@ function AdminAccountsContent() {
             .filter((group) => group.rows.length > 0)
             .map((group) => (
               <section key={group.key} className="space-y-2.5">
-                {group.heading && (
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    {group.heading}
-                  </h2>
+                {(group.heading ||
+                  (group.key === "main" && pageExpandableUids.length > 0)) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {group.heading ? (
+                      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                        {group.heading}
+                      </h2>
+                    ) : (
+                      <span />
+                    )}
+                    {group.key === "main" && pageExpandableUids.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={toggleAllOnPage}
+                        className="rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-surface-subtle hover:text-foreground"
+                      >
+                        {allPageExpanded ? "Collapse all" : "Expand all"}
+                      </button>
+                    )}
+                  </div>
                 )}
-              {group.key === "active" && pageExpandableUids.length > 0 && (
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={toggleAllOnPage}
-                    className="rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-surface-subtle hover:text-foreground"
-                  >
-                    {allPageExpanded ? "Collapse all" : "Expand all"}
-                  </button>
-                </div>
-              )}
               <div className="overflow-hidden rounded-2xl border border-border bg-surface">
                   {/* Desktop Column Header */}
                   <div className="hidden grid-cols-12 items-center gap-4 border-b border-border bg-surface-subtle/60 px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted md:grid">

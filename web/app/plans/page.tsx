@@ -44,7 +44,7 @@ export default function PlansPage() {
   const [plansLoading, setPlansLoading] = useState(true);
   const [plansError, setPlansError] = useState<string | null>(null);
 
-  const [inbounds, setInbounds] = useState<InboundDoc[]>([]);
+  const [allInbounds, setAllInbounds] = useState<InboundDoc[]>([]);
   const [selectedInboundId, setSelectedInboundId] = useState<number | null>(
     null
   );
@@ -195,13 +195,14 @@ export default function PlansPage() {
               port: typeof data.port === "number" ? data.port : undefined,
             };
           })
-          .filter((inb) => Number.isInteger(inb.id) && inb.id > 0 && inb.enable)
+          .filter((inb) => Number.isInteger(inb.id) && inb.id > 0)
           .sort((a, b) => a.id - b.id);
 
-        setInbounds(list);
+        const enabledList = list.filter((inb) => inb.enable);
+        setAllInbounds(list);
         setSelectedInboundId((prev) => {
-          if (prev && list.some((i) => i.id === prev)) return prev;
-          return list[0]?.id ?? null;
+          if (prev && enabledList.some((i) => i.id === prev)) return prev;
+          return enabledList[0]?.id ?? null;
         });
       },
       () => {
@@ -295,25 +296,77 @@ export default function PlansPage() {
       },
       () => {}
     );
-    const unsubscribe = onSnapshot(
+    let queryDocs: Array<{
+      id: string;
+      serverMissing?: boolean;
+      deleted?: boolean;
+    }> = [];
+    let legacyDoc: {
+      id: string;
+      serverMissing?: boolean;
+      deleted?: boolean;
+    } | null = null;
+
+    const updateClientsCount = () => {
+      const byId = new Map<
+        string,
+        { serverMissing?: boolean; deleted?: boolean }
+      >();
+      for (const item of queryDocs) byId.set(item.id, item);
+      if (legacyDoc) byId.set(legacyDoc.id, legacyDoc);
+      let activeCount = 0;
+      for (const item of byId.values()) {
+        if (!item.serverMissing && !item.deleted) activeCount += 1;
+      }
+      setUserClientsCount(activeCount);
+    };
+
+    const unsubClientsQuery = onSnapshot(
       query(collection(db, "clients"), where("uid", "==", user.uid)),
       (snap) => {
-        const activeCount = snap.docs.filter((d) => {
+        queryDocs = snap.docs.map((d) => {
           const data = d.data() as {
             serverMissing?: boolean;
             deleted?: boolean;
           };
-          return !data.serverMissing && !data.deleted;
-        }).length;
-        setUserClientsCount(activeCount);
+          return {
+            id: d.id,
+            serverMissing: data.serverMissing,
+            deleted: data.deleted,
+          };
+        });
+        updateClientsCount();
       },
       () => {
         // ignore client count error
       }
     );
+    const unsubLegacyClient = onSnapshot(
+      doc(db, "clients", user.uid),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as {
+            serverMissing?: boolean;
+            deleted?: boolean;
+          };
+          legacyDoc = {
+            id: snap.id,
+            serverMissing: data.serverMissing,
+            deleted: data.deleted,
+          };
+        } else {
+          legacyDoc = null;
+        }
+        updateClientsCount();
+      },
+      () => {
+        // ignore legacy client read error
+      }
+    );
     return () => {
       unsubUser();
-      unsubscribe();
+      unsubClientsQuery();
+      unsubLegacyClient();
     };
   }, [configured, user]);
 
@@ -398,11 +451,23 @@ export default function PlansPage() {
       ? clientSub.inboundId
       : null;
 
+  const enabledInbounds = allInbounds.filter((inb) => inb.enable);
+  const visibleInbounds =
+    lockedInboundId !== null
+      ? allInbounds.filter((inb) => inb.enable || inb.id === lockedInboundId)
+      : enabledInbounds;
+
   const effectivePlanId = lockedPlanId ?? selectedPlanId;
-  const effectiveDevices = lockedDevices ?? devices;
-  const effectiveInboundId = lockedInboundId ?? selectedInboundId;
+  const effectiveDevices: 1 | 2 | 3 =
+    lockedDevices ?? (devices === 1 ? 2 : devices);
+  const effectiveInboundId =
+    lockedInboundId ??
+    (selectedInboundId !== null &&
+    enabledInbounds.some((i) => i.id === selectedInboundId)
+      ? selectedInboundId
+      : enabledInbounds[0]?.id ?? null);
   const selectedInboundName =
-    inbounds.find((i) => i.id === effectiveInboundId)?.name ?? null;
+    allInbounds.find((i) => i.id === effectiveInboundId)?.name ?? null;
   const lockMessage =
     hasActivePlan && activeUntil !== null
       ? `You can change plan after ${new Intl.DateTimeFormat(undefined, {
@@ -486,6 +551,15 @@ export default function PlansPage() {
               onClick={() => {
                 setRenewClientId(null);
                 setClientSub(null);
+                if (devices === 1) {
+                  setDevices(2);
+                }
+                if (
+                  selectedInboundId === null ||
+                  !enabledInbounds.some((inb) => inb.id === selectedInboundId)
+                ) {
+                  setSelectedInboundId(enabledInbounds[0]?.id ?? null);
+                }
               }}
               className="font-medium text-muted underline underline-offset-4 hover:text-foreground"
             >
@@ -525,6 +599,7 @@ export default function PlansPage() {
               <OrderStatusCard
                 key={ord.id ?? ord.planId}
                 order={ord}
+                planGb={plans.find((p) => p.id === ord.planId)?.gb}
                 onDismiss={
                   (ord.status === "completed" ||
                     ord.status === "rejected" ||
@@ -569,7 +644,7 @@ export default function PlansPage() {
           <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
             <div className="space-y-8 lg:col-span-7">
               <PlanSelector
-                inbounds={inbounds}
+                inbounds={visibleInbounds}
                 selectedInboundId={effectiveInboundId}
                 lockedInboundId={lockedInboundId}
                 onSelectInbound={setSelectedInboundId}
@@ -594,13 +669,14 @@ export default function PlansPage() {
                   selectedPlan={selectedPlan}
                   selectedInboundId={effectiveInboundId}
                   selectedInboundName={selectedInboundName}
-                  hasInbounds={inbounds.length > 0}
+                  hasInbounds={visibleInbounds.length > 0}
                   paymentReference={paymentReference}
                   months={months}
                   devices={effectiveDevices}
                   targetClientId={renewClientId}
                   existingOrders={orders}
-                  maxConnectionsReached={maxConnectionsReached || accountBlocked}
+                  maxConnectionsReached={maxConnectionsReached}
+                  accountBlocked={accountBlocked}
                   onOrderSubmitted={() =>
                     setPaymentReference(generatePaymentReference())
                   }

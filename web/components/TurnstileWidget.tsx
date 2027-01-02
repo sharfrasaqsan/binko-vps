@@ -26,16 +26,28 @@ export const hasTurnstileEnabled = Boolean(SITE_KEY);
 
 export function TurnstileWidget({
   onToken,
+  resetKey = 0,
 }: {
   onToken: (token: string | null) => void;
+  resetKey?: number;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const onTokenRef = useRef(onToken);
+  const lastResetKeyRef = useRef(resetKey);
 
   useEffect(() => {
     onTokenRef.current = onToken;
   }, [onToken]);
+
+  useEffect(() => {
+    if (resetKey === lastResetKeyRef.current) return;
+    lastResetKeyRef.current = resetKey;
+    onTokenRef.current(null);
+    if (widgetIdRef.current && window.turnstile) {
+      window.turnstile.reset(widgetIdRef.current);
+    }
+  }, [resetKey]);
 
   useEffect(() => {
     if (!SITE_KEY || !containerRef.current) return;

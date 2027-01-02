@@ -12,6 +12,7 @@ import {
   serverTimestamp,
   startAfter,
   updateDoc,
+  where,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
@@ -68,8 +69,10 @@ function AdminOrdersContent({
 
   useEffect(() => {
     const db = getFirebaseDb();
+    let cancelled = false;
     const ready = new Set<string>();
     const markReady = (key: string) => {
+      if (cancelled) return;
       ready.add(key);
       if (ready.size >= 5) {
         setLoadingData(false);
@@ -77,7 +80,11 @@ function AdminOrdersContent({
     };
 
     const unsubOrders = onSnapshot(
-      collection(db, "orders"),
+      query(
+        collection(db, "orders"),
+        where("status", "in", ["pending", "approved", "processing", "failed"]),
+        limit(200)
+      ),
       (snap) => {
         setError(null);
         const list = snap.docs
@@ -98,10 +105,13 @@ function AdminOrdersContent({
       }
     );
 
-    const unsubUsers = onSnapshot(
-      query(collection(db, "users"), limit(500)),
-      (snap) => {
-        const map: Record<string, { name?: string; phone?: string }> = {};
+    getDocs(query(collection(db, "users"), limit(500)))
+      .then((snap) => {
+        if (cancelled) return;
+        const map: Record<
+          string,
+          { name?: string; phone?: string; isPersonal?: boolean }
+        > = {};
         for (const d of snap.docs) {
           map[d.id] = d.data() as {
             name?: string;
@@ -111,13 +121,12 @@ function AdminOrdersContent({
         }
         setUsersMap(map);
         markReady("users");
-      },
-      () => markReady("users")
-    );
+      })
+      .catch(() => markReady("users"));
 
-    const unsubClients = onSnapshot(
-      query(collection(db, "clients"), limit(500)),
-      (snap) => {
+    getDocs(query(collection(db, "clients"), limit(500)))
+      .then((snap) => {
+        if (cancelled) return;
         const byUid: Record<string, AdminClientDoc> = {};
         const byId: Record<string, AdminClientDoc> = {};
         for (const d of snap.docs) {
@@ -129,12 +138,12 @@ function AdminOrdersContent({
         setClientsByUid(byUid);
         setClientsById(byId);
         markReady("clients");
-      },
-      () => markReady("clients")
-    );
+      })
+      .catch(() => markReady("clients"));
 
     getDocs(collection(db, "plans"))
       .then((snap) => {
+        if (cancelled) return;
         const map: Record<string, PlanDoc> = {};
         for (const d of snap.docs) {
           const data = d.data();
@@ -158,6 +167,7 @@ function AdminOrdersContent({
 
     getDocs(collection(db, "inbounds"))
       .then((snap) => {
+        if (cancelled) return;
         const map: Record<number, string> = {};
         for (const d of snap.docs) {
           const data = d.data() as {
@@ -181,9 +191,8 @@ function AdminOrdersContent({
       .catch(() => markReady("inbounds"));
 
     return () => {
+      cancelled = true;
       unsubOrders();
-      unsubUsers();
-      unsubClients();
     };
   }, []);
 

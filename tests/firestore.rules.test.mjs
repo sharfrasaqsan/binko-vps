@@ -1696,6 +1696,58 @@ describe("Firestore security rules", () => {
       );
     });
 
+    it("allows admin to delete orders and orderHistory docs, and denies regular users (including owner)", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await setDoc(
+          doc(db, "orders", "alice-order"),
+          validOrderData("alice", { status: "pending" })
+        );
+        await setDoc(doc(db, "orderHistory", "hist-alice"), {
+          uid: "alice",
+          planId: "p150",
+          months: 1,
+          devices: 1,
+          amount: 250,
+          status: "completed",
+        });
+      });
+
+      const aliceDb = testEnv
+        .authenticatedContext("alice", { email_verified: true })
+        .firestore();
+      const bobDb = testEnv
+        .authenticatedContext("bob", { email_verified: true })
+        .firestore();
+      const adminDb = testEnv
+        .authenticatedContext("admin-uid", { email_verified: true, admin: true })
+        .firestore();
+
+      // Owner and other regular users cannot delete orders or orderHistory
+      await assertFails(deleteDoc(doc(aliceDb, "orders", "alice-order")));
+      await assertFails(deleteDoc(doc(bobDb, "orders", "alice-order")));
+      await assertFails(deleteDoc(doc(aliceDb, "orderHistory", "hist-alice")));
+      await assertFails(deleteDoc(doc(bobDb, "orderHistory", "hist-alice")));
+
+      // Admin cannot create or update orderHistory, only delete
+      await assertFails(
+        updateDoc(doc(adminDb, "orderHistory", "hist-alice"), { amount: 0 })
+      );
+
+      // Admin CAN delete both orders and orderHistory
+      await assertSucceeds(deleteDoc(doc(adminDb, "orders", "alice-order")));
+      await assertSucceeds(deleteDoc(doc(adminDb, "orderHistory", "hist-alice")));
+
+      const deletedOrder = await assertSucceeds(
+        getDoc(doc(adminDb, "orders", "alice-order"))
+      );
+      const deletedHist = await assertSucceeds(
+        getDoc(doc(adminDb, "orderHistory", "hist-alice"))
+      );
+      assert.equal(deletedOrder.exists(), false);
+      assert.equal(deletedHist.exists(), false);
+    });
+
     it("allows admin to change only status from pending to approved or rejected", async () => {
       const adminDb = testEnv
         .authenticatedContext("admin-uid", { email_verified: true, admin: true })

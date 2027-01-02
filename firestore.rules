@@ -86,13 +86,13 @@ rules_version = '2';
 //   - read: owner (resource.data.uid == request.auth.uid) or admin
 //   - create: authenticated user with verified email and valid slip order payload, or admin with valid approved cash order payload
 //   - update: admin only (when existing status is 'pending', only 'status' changed to 'approved' or 'rejected')
-//   - delete: denied
+//   - delete: admin only
 //
 // Collection: orderHistory
 // Document ID: {historyId}
 // Fields:
 //   - uid: string (owner's Firebase Auth UID)
-// Access: Read-only by admin or owner (resource.data.uid == request.auth.uid); all writes denied (managed by backend/Admin SDK)
+// Access: Read-only by owner (resource.data.uid == request.auth.uid); admin may read and delete; create/update denied (managed by backend/Admin SDK)
 //
 // Collection: leads
 // Document ID: {leadId}
@@ -531,13 +531,14 @@ service cloud.firestore {
                         (request.resource.data.status == 'rejected' &&
                          request.resource.data.rejectionReason is string &&
                          request.resource.data.rejectionReason.size() <= 300));
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
 
     match /orderHistory/{historyId} {
       allow read: if isAdmin() ||
                      (isAuthenticated() && resource.data.uid == request.auth.uid);
-      allow write: if false;
+      allow create, update: if false;
+      allow delete: if isAdmin();
     }
 
     match /leads/{leadId} {

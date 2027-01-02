@@ -19,6 +19,25 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
+function resolveSlipMimeType(file: File): string | null {
+  if (ALLOWED_MIME_TYPES.has(file.type)) {
+    return file.type;
+  }
+  if (!file.type || file.type === "application/octet-stream") {
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+      return "image/jpeg";
+    }
+    if (lower.endsWith(".png")) {
+      return "image/png";
+    }
+    if (lower.endsWith(".pdf")) {
+      return "application/pdf";
+    }
+  }
+  return null;
+}
+
 const BANK_DETAILS = {
   bankName: process.env.NEXT_PUBLIC_BANK_NAME?.trim() ?? "",
   accountName: process.env.NEXT_PUBLIC_BANK_ACCOUNT_NAME?.trim() ?? "",
@@ -38,6 +57,7 @@ interface PaymentAndUploadProps {
   targetClientId?: string | null;
   existingOrders?: OrderDoc[];
   maxConnectionsReached?: boolean;
+  accountBlocked?: boolean;
   onOrderSubmitted?: () => void;
 }
 
@@ -53,6 +73,7 @@ export function PaymentAndUpload({
   targetClientId = null,
   existingOrders = [],
   maxConnectionsReached = false,
+  accountBlocked = false,
   onOrderSubmitted,
 }: PaymentAndUploadProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -102,6 +123,12 @@ export function PaymentAndUpload({
 
     if (!user.emailVerified) {
       setSubmitError("Please verify your email before placing an order.");
+      return;
+    }
+    if (accountBlocked) {
+      setSubmitError(
+        "Your account is currently restricted from placing orders. Please contact support."
+      );
       return;
     }
     if (maxConnectionsReached && !targetClientId) {
@@ -176,7 +203,8 @@ export function PaymentAndUpload({
       );
       return;
     }
-    if (!ALLOWED_MIME_TYPES.has(file.type)) {
+    const resolvedMimeType = resolveSlipMimeType(file);
+    if (!resolvedMimeType) {
       setSubmitError("Only JPG, PNG, or PDF files are allowed.");
       return;
     }
@@ -196,7 +224,7 @@ export function PaymentAndUpload({
           Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify({
-          contentType: file.type,
+          contentType: resolvedMimeType,
           size: file.size,
         }),
       });
@@ -474,11 +502,14 @@ export function PaymentAndUpload({
                 submitting ||
                 !selectedPlan ||
                 !confirmedDetails ||
+                accountBlocked ||
                 (maxConnectionsReached && !targetClientId)
               }
               className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
             >
-              {maxConnectionsReached && !targetClientId
+              {accountBlocked
+                ? "Account restricted"
+                : maxConnectionsReached && !targetClientId
                 ? "Connection limit reached (3 / 3)"
                 : submitting
                 ? "Uploading & submitting..."

@@ -77,7 +77,13 @@ export default function SignUpPage() {
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [cooldownLeft, setCooldownLeft] = useState(0);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const mountTimeRef = useRef(0);
+
+  function resetTurnstile() {
+    setTurnstileToken(null);
+    setTurnstileResetKey((k) => k + 1);
+  }
 
   useEffect(() => {
     mountTimeRef.current = Date.now();
@@ -160,10 +166,6 @@ export default function SignUpPage() {
       setError("Passwords do not match.");
       return;
     }
-    if (hasTurnstileEnabled && !turnstileToken) {
-      setError("Please complete the verification check.");
-      return;
-    }
 
     setPendingMethod("email");
     setAcceptedTerms(false);
@@ -197,6 +199,7 @@ export default function SignUpPage() {
       if (hasTurnstileEnabled) {
         const humanErr = await verifyHumanToken(turnstileToken);
         if (humanErr) {
+          resetTurnstile();
           setError(humanErr);
           return;
         }
@@ -223,6 +226,7 @@ export default function SignUpPage() {
       setUser(cred.user);
       setNotice("Verification email sent. Please check your inbox.");
     } catch (err) {
+      resetTurnstile();
       recordFailure(getSignUpErrorMessage(err));
       setStep("details");
     } finally {
@@ -527,12 +531,20 @@ export default function SignUpPage() {
               </span>
             </label>
 
+            {pendingMethod === "email" && (
+              <TurnstileWidget
+                onToken={setTurnstileToken}
+                resetKey={turnstileResetKey}
+              />
+            )}
+
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => {
                   setError(null);
+                  resetTurnstile();
                   setStep("details");
                 }}
                 className="rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-60"
@@ -646,8 +658,6 @@ export default function SignUpPage() {
               className="mt-1.5 block w-full rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted/60 focus:border-brand focus:outline-none"
             />
           </div>
-
-          <TurnstileWidget onToken={setTurnstileToken} />
 
           <button
             type="submit"

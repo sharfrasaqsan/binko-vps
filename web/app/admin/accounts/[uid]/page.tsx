@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   collection,
+  deleteDoc,
   doc,
   getDocs,
   limit,
@@ -54,6 +55,10 @@ function AdminAccountDetail({ uid }: { uid: string }) {
   const [nowMs, setNowMs] = useState(0);
   const [ordersPage, setOrdersPage] = useState(0);
   const [ticketsPage, setTicketsPage] = useState(0);
+  const [confirmDeleteOrderKey, setConfirmDeleteOrderKey] = useState<
+    string | null
+  >(null);
+  const [deletingOrderKey, setDeletingOrderKey] = useState<string | null>(null);
 
   useEffect(() => {
     const db = getFirebaseDb();
@@ -243,8 +248,57 @@ function AdminAccountDetail({ uid }: { uid: string }) {
     );
   }
 
+  async function handleDeleteOrderItem(item: {
+    id: string;
+    inOrders: boolean;
+    inHistory: boolean;
+  }) {
+    setError(null);
+    setDeletingOrderKey(item.id);
+    try {
+      const db = getFirebaseDb();
+      const tasks: Promise<void>[] = [];
+      if (item.inOrders) {
+        tasks.push(deleteDoc(doc(db, "orders", item.id)));
+      }
+      if (item.inHistory) {
+        tasks.push(deleteDoc(doc(db, "orderHistory", item.id)));
+      }
+      await Promise.all(tasks);
+      setConfirmDeleteOrderKey(null);
+    } catch {
+      setError(
+        "Could not delete order record. Make sure updated Firestore rules are published."
+      );
+    } finally {
+      setDeletingOrderKey(null);
+    }
+  }
+
   const activeConnections = connections.filter((c) => !c.serverMissing);
-  const totalOrdersCount = orders.length + history.length;
+  const combinedOrders = (() => {
+    const byId = new Map<
+      string,
+      AdminOrderDoc & { inOrders: boolean; inHistory: boolean }
+    >();
+    for (const o of orders) {
+      byId.set(o.id, { ...o, inOrders: true, inHistory: false });
+    }
+    for (const h of history) {
+      const existing = byId.get(h.id);
+      if (existing) {
+        byId.set(h.id, { ...existing, ...h, inOrders: true, inHistory: true });
+      } else {
+        byId.set(h.id, { ...h, inOrders: false, inHistory: true });
+      }
+    }
+    return Array.from(byId.values()).sort(
+      (a, b) =>
+        (b.completedAt?.toMillis?.() ?? b.createdAt?.toMillis?.() ?? 0) -
+        (a.completedAt?.toMillis?.() ?? a.createdAt?.toMillis?.() ?? 0)
+    );
+  })();
+  const totalOrdersCount = combinedOrders.length;
   const isPersonalAccount = userDoc?.isPersonal === true;
   const totalSpent = isPersonalAccount
     ? 0
@@ -543,7 +597,7 @@ function AdminAccountDetail({ uid }: { uid: string }) {
             ) : (
               <>
                 <ul className="mt-3 space-y-2 text-xs">
-                  {[...orders, ...history]
+                  {combinedOrders
                     .slice(
                       Math.min(
                         ordersPage,
@@ -559,9 +613,9 @@ function AdminAccountDetail({ uid }: { uid: string }) {
                     .map((item) => (
                   <li
                     key={item.id}
-                    className="flex items-center justify-between gap-3 rounded-xl bg-surface-subtle/60 px-3 py-2.5"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-subtle/60 px-3 py-2.5"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="font-semibold text-foreground">
                         {formatPlanName(
                           item.planId,
@@ -579,24 +633,71 @@ function AdminAccountDetail({ uid }: { uid: string }) {
                         {formatAdminDate(item.completedAt ?? item.createdAt)}
                       </p>
                     </div>
-                    <div className="shrink-0 text-right">
-                      {isPersonalAccount || item.isPersonal ? (
-                        <p className="font-semibold tabular-nums">
-                          Rs 0{" "}
-                          <span className="text-[10px] font-medium text-brand-text">
-                            (Personal)
-                          </span>
-                        </p>
-                      ) : (
-                        typeof item.amount === "number" && (
+                    <div className="flex shrink-0 items-center gap-3">
+                      <div className="text-right">
+                        {isPersonalAccount || item.isPersonal ? (
                           <p className="font-semibold tabular-nums">
-                            Rs {item.amount}
+                            Rs 0{" "}
+                            <span className="text-[10px] font-medium text-brand-text">
+                              (Personal)
+                            </span>
                           </p>
-                        )
+                        ) : (
+                          typeof item.amount === "number" && (
+                            <p className="font-semibold tabular-nums">
+                              Rs {item.amount}
+                            </p>
+                          )
+                        )}
+                        <span className="text-[11px] capitalize text-muted">
+                          {item.status ?? "completed"}
+                        </span>
+                      </div>
+
+                      {confirmDeleteOrderKey === item.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={deletingOrderKey === item.id}
+                            onClick={() => handleDeleteOrderItem(item)}
+                            className="rounded-lg bg-danger px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                          >
+                            {deletingOrderKey === item.id
+                              ? "Removing..."
+                              : "Confirm"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingOrderKey === item.id}
+                            onClick={() => setConfirmDeleteOrderKey(null)}
+                            className="rounded-lg border border-border bg-surface px-2 py-1 text-[11px] font-medium text-muted hover:text-foreground"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label="Delete order"
+                          title="Delete order"
+                          onClick={() => setConfirmDeleteOrderKey(item.id)}
+                          className="rounded-lg border border-danger/30 bg-surface p-1.5 text-danger-text transition-colors hover:bg-danger-soft/40 motion-reduce:transition-none"
+                        >
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            viewBox="0 0 20 20"
+                            fill="currentColor"
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          >
+                            <path
+                              fillRule="evenodd"
+                              d="M8.75 1A2.75 2.75 0 0 0 6 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 1 0 .23 1.482l.149-.022.841 10.518A2.75 2.75 0 0 0 7.596 19h4.807a2.75 2.75 0 0 0 2.742-2.53l.841-10.52.149.023a.75.75 0 0 0 .23-1.482A41.03 41.03 0 0 0 14 4.193V3.75A2.75 2.75 0 0 0 11.25 1h-2.5ZM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4ZM8.58 7.72a.75.75 0 0 0-1.5.06l.3 7.5a.75.75 0 1 0 1.5-.06l-.3-7.5Zm4.34.06a.75.75 0 1 0-1.5-.06l-.3 7.5a.75.75 0 1 0 1.5.06l.3-7.5Z"
+                              clipRule="evenodd"
+                            />
+                          </svg>
+                        </button>
                       )}
-                      <span className="text-[11px] capitalize text-muted">
-                        {item.status ?? "completed"}
-                      </span>
                     </div>
                   </li>
                     ))}

@@ -185,12 +185,12 @@ export function PendingOrderCard({
             <button
               type="button"
               disabled={isBusy}
-              onClick={() =>
-                onConfirmDecision(
-                  confirmAction,
-                  confirmAction === "rejected" ? rejectReason : undefined
-                )
-              }
+              onClick={() => {
+                const reasonToSend =
+                  confirmAction === "rejected" ? rejectReason : undefined;
+                if (confirmAction === "rejected") setRejectReason("");
+                onConfirmDecision(confirmAction, reasonToSend);
+              }}
               className={`rounded-xl px-4 py-2 text-xs font-semibold text-white transition-opacity disabled:opacity-60 motion-reduce:transition-none ${
                 confirmAction === "approved"
                   ? "bg-teal hover:opacity-90"
@@ -219,7 +219,10 @@ export function PendingOrderCard({
           <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
             <button
               type="button"
-              onClick={() => onStartConfirm("rejected")}
+              onClick={() => {
+                setRejectReason("");
+                onStartConfirm("rejected");
+              }}
               className="rounded-xl border border-danger/40 bg-danger-soft/40 px-4 py-2 text-xs font-semibold text-danger-text transition-colors hover:bg-danger-soft motion-reduce:transition-none"
             >
               Reject

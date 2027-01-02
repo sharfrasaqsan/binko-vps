@@ -67,6 +67,12 @@ export default function LoginPage() {
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [cooldownLeft, setCooldownLeft] = useState(0);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+
+  function resetTurnstile() {
+    setTurnstileToken(null);
+    setTurnstileResetKey((k) => k + 1);
+  }
 
   useEffect(() => {
     if (cooldownLeft <= 0) return;
@@ -126,6 +132,7 @@ export default function LoginPage() {
       if (hasTurnstileEnabled) {
         const humanErr = await verifyHumanToken(turnstileToken);
         if (humanErr) {
+          resetTurnstile();
           setError(humanErr);
           return;
         }
@@ -135,6 +142,7 @@ export default function LoginPage() {
       setFailedAttempts(0);
       router.replace("/");
     } catch (err) {
+      resetTurnstile();
       recordFailure(getAuthErrorMessage(err));
     } finally {
       setSubmitting(false);
@@ -319,7 +327,12 @@ export default function LoginPage() {
             </div>
           )}
 
-          {!resetMode && <TurnstileWidget onToken={setTurnstileToken} />}
+          {!resetMode && (
+            <TurnstileWidget
+              onToken={setTurnstileToken}
+              resetKey={turnstileResetKey}
+            />
+          )}
 
           <button
             type="submit"
