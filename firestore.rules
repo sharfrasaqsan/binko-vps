@@ -80,7 +80,7 @@ rules_version = '2';
 //   - status: string (required, 'pending' on client create; 'approved' on admin cash create; admin may transition 'pending' -> 'approved' | 'rejected')
 //   - createdAt: timestamp (required, == request.time on create)
 //   - targetClientId: string (optional, 1..128 chars, no '/', must exist in clients/{targetClientId} owned by uid; present for renewals)
-//   - inboundId: int (optional, >= 1, must exist in inbounds/{string(inboundId)} with enable == true)
+//   - inboundId: int (optional, >= 1, must exist in inbounds/{string(inboundId)} with enable == true, or match targetClientId's existing inboundId on renewals)
 //   - isPersonal: bool (optional, admin cash create only; marks personal/free orders excluded from revenue)
 // Access:
 //   - read: owner (resource.data.uid == request.auth.uid) or admin
@@ -318,7 +318,9 @@ service cloud.firestore {
              (data.inboundId is int &&
               data.inboundId >= 1 &&
               exists(/databases/$(database)/documents/inbounds/$(string(data.inboundId))) &&
-              get(/databases/$(database)/documents/inbounds/$(string(data.inboundId))).data.enable == true);
+              (get(/databases/$(database)/documents/inbounds/$(string(data.inboundId))).data.enable == true ||
+               ('targetClientId' in data &&
+                get(/databases/$(database)/documents/clients/$(data.targetClientId)).data.get('inboundId', -1) == data.inboundId)));
     }
 
     function isValidOrder(data, uid) {
@@ -491,7 +493,10 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if (isAdmin() && isValidClientDeletionPayload(request.resource.data, clientId, 'admin')) ||
                        (isAuthenticated() && isValidOwnerExpiredDeletion(request.resource.data, clientId));
-      allow update, delete: if false;
+      allow update: if resource.data.status == 'failed' &&
+                       ((isAdmin() && isValidClientDeletionPayload(request.resource.data, clientId, 'admin')) ||
+                        (isAuthenticated() && isValidOwnerExpiredDeletion(request.resource.data, clientId)));
+      allow delete: if false;
     }
 
     match /serverStats/{monthId} {

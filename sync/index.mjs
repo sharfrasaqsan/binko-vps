@@ -357,6 +357,24 @@ export function extractLiveClientLimits(inboundsList) {
   return limits;
 }
 
+export function shouldSyncInboundsAndPresence(inboundsList) {
+  return Array.isArray(inboundsList) && inboundsList.length > 0;
+}
+
+export function mergeSyncedClientDocs(originalDocs, syncedPatchesById) {
+  return originalDocs.map((doc) => {
+    const patch = syncedPatchesById.get(doc.id);
+    if (!patch) return doc;
+    const baseData = typeof doc.data === "function" ? doc.data() || {} : {};
+    const merged = { ...baseData, ...patch };
+    return {
+      id: doc.id,
+      ref: doc.ref,
+      data: () => merged,
+    };
+  });
+}
+
 async function main() {
   const baseUrl = requireEnv("XUI_BASE_URL");
   const basePath = process.env.XUI_BASE_PATH ?? "";
@@ -388,15 +406,25 @@ async function main() {
   let liveClientLimits = null;
   if (!filterXuiName) {
     try {
-      inboundsList = await fetchInboundsList(baseUrl, basePath, token);
-      liveClientEmails = extractLiveClientEmails(inboundsList);
-      liveClientLimits = extractLiveClientLimits(inboundsList);
+      const fetchedInbounds = await fetchInboundsList(baseUrl, basePath, token);
+      if (shouldSyncInboundsAndPresence(fetchedInbounds)) {
+        inboundsList = fetchedInbounds;
+        liveClientEmails = extractLiveClientEmails(inboundsList);
+        liveClientLimits = extractLiveClientLimits(inboundsList);
+      } else {
+        failed += 1;
+        console.warn(
+          "Received empty inbounds list from 3X-UI; skipping serverMissing checks, inbounds cleanup, and bandwidth sync."
+        );
+      }
     } catch (err) {
       failed += 1;
       const message = err instanceof Error ? err.message : String(err);
       console.error(`Failed inbounds/list fetch: ${message}`);
     }
   }
+
+  const syncedPatchesById = new Map();
 
   for (const doc of docs) {
     const xuiName = doc.get("xuiName");
@@ -417,6 +445,7 @@ async function main() {
           );
           console.warn(`Marked clients/${doc.id} (${trimmedName}) serverMissing=true`);
         }
+        syncedPatchesById.set(doc.id, { serverMissing: true });
       }
       continue;
     }
@@ -459,6 +488,7 @@ async function main() {
         );
         console.log(`Synced clients/${doc.id} (${xuiName})`);
       }
+      syncedPatchesById.set(doc.id, payload);
       synced += 1;
     } catch (err) {
       failed += 1;
@@ -467,7 +497,7 @@ async function main() {
     }
   }
 
-  if (!filterXuiName && inboundsList) {
+  if (!filterXuiName && shouldSyncInboundsAndPresence(inboundsList)) {
     try {
       await syncInboundsCollection(inboundsList, db);
       await syncServerBandwidth(inboundsList, db);
@@ -480,10 +510,11 @@ async function main() {
 
   if (!filterXuiName) {
     try {
+      const mergedDocs = mergeSyncedClientDocs(snapshot.docs, syncedPatchesById);
       const notifyRes = await processExpiryNotifications({
         db,
         messaging,
-        clientDocs: snapshot.docs,
+        clientDocs: mergedDocs,
         dryRun: DRY_RUN,
       });
       if (notifyRes.sent > 0) {

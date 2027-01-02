@@ -1090,4 +1090,310 @@ describe("provision.mjs", () => {
     assert.equal(db._dump("clients").c1, undefined);
     assert.equal(db._dump("clientDeletions").c1.status, "completed");
   });
+
+  it("refreshes v2rayUrl and clears serverMissing/manualOverride/pendingPanelSync when recreating a missing 3X-UI client", async () => {
+    const now = 1_700_000_000_000;
+    const db = createInMemoryFirestore({
+      plans: {
+        p150: { gb: 150, prices: { "2": 500 }, extraDevicePrice: 100 },
+      },
+      clients: {
+        c1: {
+          uid: "u1",
+          xuiName: "alice-u1",
+          inboundId: 1,
+          planId: "p150",
+          devices: 2,
+          v2rayUrl: "vless://stale-old-link",
+          serverMissing: true,
+          manualOverride: true,
+          pendingPanelSync: true,
+          paidUntil: now - 86_400_000,
+          expiry: now - 86_400_000,
+        },
+      },
+      orders: {
+        ord1: {
+          uid: "u1",
+          targetClientId: "c1",
+          planId: "p150",
+          months: 2,
+          devices: 2,
+          status: "approved",
+        },
+      },
+    });
+    const panel = createMockPanel({ existingClients: {} });
+    panel.xui.getClientLinks = async (email) => [`vless://fresh-${email}`];
+
+    const res = await processApprovedOrders({
+      db,
+      xui: panel.xui,
+      auth: { getUser: async () => ({ displayName: "Alice", email: "alice@example.com" }) },
+      now,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(res.processed, 1);
+    assert.equal(res.failed, 0);
+    const updated = db._dump("clients").c1;
+    assert.equal(updated.v2rayUrl, "vless://fresh-alice-u1");
+    assert.equal(updated.serverMissing, false);
+    assert.equal(updated.manualOverride, false);
+    assert.equal(updated.pendingPanelSync, false);
+
+    // Subsequent periodic reset after 30 days runs normally because manualOverride is false
+    const resetRes = await processPeriodicResets({
+      db,
+      xui: panel.xui,
+      now: now + MONTH_MS + 1000,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+    assert.equal(resetRes.resetCount, 1);
+  });
+
+  it("preserves existing v2rayUrl when 3X-UI client exists while clearing manualOverride and serverMissing", async () => {
+    const now = 1_700_000_000_000;
+    const db = createInMemoryFirestore({
+      plans: {
+        p150: { gb: 150, prices: { "1": 250 }, extraDevicePrice: 100 },
+      },
+      clients: {
+        c1: {
+          uid: "u1",
+          xuiName: "alice-u1",
+          inboundId: 1,
+          planId: "p150",
+          devices: 2,
+          v2rayUrl: "vless://keep-existing-link",
+          serverMissing: true,
+          manualOverride: true,
+          pendingPanelSync: true,
+          paidUntil: now - 86_400_000,
+          expiry: now - 86_400_000,
+        },
+      },
+      orders: {
+        ord1: {
+          uid: "u1",
+          targetClientId: "c1",
+          planId: "p150",
+          months: 1,
+          devices: 2,
+          status: "approved",
+        },
+      },
+    });
+    const panel = createMockPanel({
+      existingClients: {
+        "alice-u1": {
+          email: "alice-u1",
+          totalGB: 150 * BYTES_PER_GB,
+          expiryTime: now - 86_400_000,
+          limitIp: 2,
+          limitHwid: 2,
+        },
+      },
+    });
+    let linksCalled = false;
+    panel.xui.getClientLinks = async () => {
+      linksCalled = true;
+      return ["vless://should-not-replace"];
+    };
+
+    const res = await processApprovedOrders({
+      db,
+      xui: panel.xui,
+      auth: { getUser: async () => ({ displayName: "Alice", email: "alice@example.com" }) },
+      now,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(res.processed, 1);
+    assert.equal(linksCalled, false);
+    const updated = db._dump("clients").c1;
+    assert.equal(updated.v2rayUrl, "vless://keep-existing-link");
+    assert.equal(updated.serverMissing, false);
+    assert.equal(updated.manualOverride, false);
+    assert.equal(updated.pendingPanelSync, false);
+  });
+
+  it("clears pendingPanelSync and serverMissing after processAdminClientEdits succeeds", async () => {
+    const now = 1_700_000_000_000;
+    const db = createInMemoryFirestore({
+      clients: {
+        c1: {
+          uid: "u1",
+          xuiName: "alice-u1",
+          inboundId: 1,
+          planId: "p150",
+          devices: 2,
+          pendingPanelSync: true,
+          serverMissing: true,
+        },
+      },
+      clientEdits: {
+        c1: {
+          clientId: "c1",
+          planId: "p150",
+          devices: 3,
+          limit: 200 * BYTES_PER_GB,
+          expiry: now + 30 * 86_400_000,
+          manualOverride: true,
+          status: "pending",
+        },
+      },
+    });
+    const panel = createMockPanel({
+      existingClients: {
+        "alice-u1": {
+          email: "alice-u1",
+          totalGB: 150 * BYTES_PER_GB,
+          expiryTime: now + 10 * 86_400_000,
+          limitIp: 2,
+          limitHwid: 2,
+        },
+      },
+    });
+
+    const editRes = await processAdminClientEdits({
+      db,
+      xui: panel.xui,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(editRes.applied, 1);
+    assert.equal(editRes.failed, 0);
+    const updated = db._dump("clients").c1;
+    assert.equal(updated.pendingPanelSync, false);
+    assert.equal(updated.serverMissing, false);
+  });
+
+  it("preserves Firestore client when 3X-UI getClient fails with a 500/network error during deletion", async () => {
+    const db = createInMemoryFirestore({
+      clients: {
+        c1: { uid: "u1", xuiName: "alice-u1" },
+      },
+      clientDeletions: {
+        c1: {
+          clientId: "c1",
+          uid: "u1",
+          xuiName: "alice-u1",
+          requestedBy: "admin",
+          status: "pending",
+        },
+      },
+    });
+    const panel = createMockPanel({ existingClients: {} });
+    panel.xui.getClient = async () => {
+      throw new Error("3X-UI HTTP 500");
+    };
+
+    const delRes = await processClientDeletions({
+      db,
+      xui: panel.xui,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(delRes.deleted, 0);
+    assert.equal(delRes.failed, 1);
+    assert.ok(db._dump("clients").c1);
+    assert.equal(db._dump("clientDeletions").c1.status, "failed");
+    assert.match(db._dump("clientDeletions").c1.error, /500/);
+  });
+
+  it("cleans up Firestore client when getClient confirms client is already gone on 3X-UI", async () => {
+    const db = createInMemoryFirestore({
+      clients: {
+        c1: { uid: "u1", xuiName: "alice-gone" },
+      },
+      clientDeletions: {
+        c1: {
+          clientId: "c1",
+          uid: "u1",
+          xuiName: "alice-gone",
+          requestedBy: "admin",
+          status: "pending",
+        },
+      },
+    });
+    let deleteCalled = false;
+    const panel = createMockPanel({ existingClients: {} });
+    panel.xui.deleteClient = async () => {
+      deleteCalled = true;
+    };
+
+    const delRes = await processClientDeletions({
+      db,
+      xui: panel.xui,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(delRes.deleted, 1);
+    assert.equal(delRes.failed, 0);
+    assert.equal(deleteCalled, false);
+    assert.equal(db._dump("clients").c1, undefined);
+    assert.equal(db._dump("clientDeletions").c1.status, "completed");
+  });
+
+  it("fails safely instead of deleting Firestore client when confirmedExists and delete returns 404 without fallback inboundId", async () => {
+    const db = createInMemoryFirestore({
+      clients: {
+        c1: { uid: "u1", xuiName: "alice-legacy" },
+      },
+      clientDeletions: {
+        c1: {
+          clientId: "c1",
+          uid: "u1",
+          xuiName: "alice-legacy",
+          requestedBy: "admin",
+          status: "pending",
+        },
+      },
+    });
+
+    const realXui = createXuiClient({
+      baseUrl: "https://panel.example",
+      basePath: "",
+      token: "tok",
+      fetchImpl: async (url) => {
+        if (String(url).includes("/panel/api/inbounds/getClientTraffics/")) {
+          return new Response(
+            JSON.stringify({ success: true, obj: { id: "uuid-legacy", email: "alice-legacy" } }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        if (String(url).includes("/panel/api/clients/delete/")) {
+          return new Response(JSON.stringify({ success: false, msg: "Not found" }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ success: false }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+    realXui.getClient = async () => ({ id: "uuid-legacy", email: "alice-legacy" });
+
+    const delRes = await processClientDeletions({
+      db,
+      xui: realXui,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+
+    assert.equal(delRes.deleted, 0);
+    assert.equal(delRes.failed, 1);
+    assert.ok(db._dump("clients").c1);
+    assert.equal(db._dump("clientDeletions").c1.status, "failed");
+    assert.match(db._dump("clientDeletions").c1.error, /fallback inboundId\/uuid is missing/);
+  });
 });

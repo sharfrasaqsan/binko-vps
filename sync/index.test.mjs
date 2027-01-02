@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 import {
   extractLiveClientEmails,
   fetchClientIps,
+  mergeSyncedClientDocs,
   parseClientIpsPayload,
+  shouldSyncInboundsAndPresence,
 } from "./index.mjs";
 
 describe("parseClientIpsPayload", () => {
@@ -87,5 +89,60 @@ describe("extractLiveClientEmails", () => {
     assert.equal(emails.has("alice-1"), true);
     assert.equal(emails.has("bob-2"), true);
     assert.equal(emails.has("missing-3"), false);
+  });
+});
+
+describe("shouldSyncInboundsAndPresence", () => {
+  it("returns false for empty or invalid lists and true when inbounds exist", () => {
+    assert.equal(shouldSyncInboundsAndPresence([]), false);
+    assert.equal(shouldSyncInboundsAndPresence(null), false);
+    assert.equal(shouldSyncInboundsAndPresence(undefined), false);
+    assert.equal(shouldSyncInboundsAndPresence([{ id: 1 }]), true);
+  });
+});
+
+describe("mergeSyncedClientDocs", () => {
+  it("overlays synced patches without mutating originals while preserving ref and untouched fields", () => {
+    const ref1 = { id: "c1" };
+    const ref2 = { id: "c2" };
+    const orig1 = {
+      uid: "u1",
+      xuiName: "alice-1",
+      expiry: 1000,
+      paidUntil: 1000,
+      notifiedStages: ["3d"],
+      serverMissing: false,
+    };
+    const orig2 = {
+      uid: "u2",
+      xuiName: "bob-2",
+      expiry: 2000,
+      serverMissing: false,
+    };
+    const docs = [
+      { id: "c1", ref: ref1, data: () => orig1 },
+      { id: "c2", ref: ref2, data: () => orig2 },
+    ];
+    const patches = new Map([
+      ["c1", { expiry: 5000, paidUntil: 5000, serverMissing: false }],
+    ]);
+
+    const merged = mergeSyncedClientDocs(docs, patches);
+    assert.equal(merged.length, 2);
+    assert.equal(merged[0].ref, ref1);
+    assert.deepEqual(merged[0].data(), {
+      uid: "u1",
+      xuiName: "alice-1",
+      expiry: 5000,
+      paidUntil: 5000,
+      notifiedStages: ["3d"],
+      serverMissing: false,
+    });
+    // Original doc is untouched
+    assert.equal(orig1.expiry, 1000);
+    assert.equal(orig1.paidUntil, 1000);
+    // Unpatched doc passes through
+    assert.equal(merged[1], docs[1]);
+    assert.equal(merged[1].ref, ref2);
   });
 });

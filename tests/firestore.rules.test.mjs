@@ -755,6 +755,92 @@ describe("Firestore security rules", () => {
           createdAt: serverTimestamp(),
         })
       );
+
+      // Cannot overwrite pending deletion
+      await assertFails(
+        setDoc(doc(adminDb, "clientDeletions", "alice_active"), {
+          clientId: "alice_active",
+          uid: "alice",
+          xuiName: "alice-active",
+          requestedBy: "admin",
+          status: "pending",
+          createdAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        setDoc(doc(aliceDb, "clientDeletions", "alice_exp"), {
+          clientId: "alice_exp",
+          uid: "alice",
+          xuiName: "alice-exp",
+          requestedBy: "user",
+          status: "pending",
+          createdAt: serverTimestamp(),
+        })
+      );
+
+      // Cannot overwrite completed deletion
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), "clientDeletions", "alice_done"), {
+          clientId: "alice_done",
+          uid: "alice",
+          xuiName: "alice-done",
+          requestedBy: "admin",
+          status: "completed",
+          createdAt: serverTimestamp(),
+        });
+      });
+      await assertFails(
+        setDoc(doc(adminDb, "clientDeletions", "alice_done"), {
+          clientId: "alice_done",
+          uid: "alice",
+          xuiName: "alice-done",
+          requestedBy: "admin",
+          status: "pending",
+          createdAt: serverTimestamp(),
+        })
+      );
+
+      // Admin and expired-client owner CAN retry when status == "failed"
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), "clientDeletions", "alice_active"), {
+          clientId: "alice_active",
+          uid: "alice",
+          xuiName: "alice-active",
+          requestedBy: "admin",
+          status: "failed",
+          error: "Timeout",
+          createdAt: serverTimestamp(),
+        });
+        await setDoc(doc(context.firestore(), "clientDeletions", "alice_exp"), {
+          clientId: "alice_exp",
+          uid: "alice",
+          xuiName: "alice-exp",
+          requestedBy: "user",
+          status: "failed",
+          error: "Timeout",
+          createdAt: serverTimestamp(),
+        });
+      });
+      await assertSucceeds(
+        setDoc(doc(adminDb, "clientDeletions", "alice_active"), {
+          clientId: "alice_active",
+          uid: "alice",
+          xuiName: "alice-active",
+          requestedBy: "admin",
+          status: "pending",
+          createdAt: serverTimestamp(),
+        })
+      );
+      await assertSucceeds(
+        setDoc(doc(aliceDb, "clientDeletions", "alice_exp"), {
+          clientId: "alice_exp",
+          uid: "alice",
+          xuiName: "alice-exp",
+          requestedBy: "user",
+          status: "pending",
+          createdAt: serverTimestamp(),
+        })
+      );
       await assertFails(
         setDoc(doc(adminDb, "clientEdits", "alice"), {
           clientId: "bob",
@@ -1299,6 +1385,72 @@ describe("Firestore security rules", () => {
         setDoc(
           doc(aliceDb, "orders", "order-inbound-zero"),
           validOrderData("alice", { inboundId: 0 })
+        )
+      );
+
+      // Renewals on disabled inboundId: 2 succeed ONLY when targetClientId is already on inboundId: 2
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await setDoc(doc(db, "clients", "alice_ib2"), {
+          uid: "alice",
+          inboundId: 2,
+          xuiName: "alice-ib2",
+        });
+        await setDoc(doc(db, "clients", "alice_ib1"), {
+          uid: "alice",
+          inboundId: 1,
+          xuiName: "alice-ib1",
+        });
+      });
+
+      const adminDb = testEnv
+        .authenticatedContext("admin-user", { admin: true })
+        .firestore();
+
+      // Verified user renewing existing client on disabled inboundId 2 -> SUCCEEDS
+      await assertSucceeds(
+        setDoc(
+          doc(aliceDb, "orders", "order-renew-disabled-ok"),
+          validOrderData("alice", { targetClientId: "alice_ib2", inboundId: 2 })
+        )
+      );
+
+      // Admin cash renewal for existing client on disabled inboundId 2 -> SUCCEEDS
+      await assertSucceeds(
+        setDoc(doc(adminDb, "orders", "cash-renew-disabled-ok"), {
+          uid: "alice",
+          planId: "p150",
+          months: 1,
+          devices: 2,
+          paymentMethod: "cash",
+          paymentReference: "CASH-1234",
+          status: "approved",
+          targetClientId: "alice_ib2",
+          inboundId: 2,
+          createdAt: serverTimestamp(),
+        })
+      );
+
+      // Admin new cash order (no targetClientId) on disabled inboundId 2 -> FAILS
+      await assertFails(
+        setDoc(doc(adminDb, "orders", "cash-new-disabled-fail"), {
+          uid: "alice",
+          planId: "p150",
+          months: 1,
+          devices: 2,
+          paymentMethod: "cash",
+          paymentReference: "CASH-5678",
+          status: "approved",
+          inboundId: 2,
+          createdAt: serverTimestamp(),
+        })
+      );
+
+      // Verified user renewing client on inboundId 1 while passing disabled inboundId 2 -> FAILS
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "orders", "order-renew-mismatch-disabled"),
+          validOrderData("alice", { targetClientId: "alice_ib1", inboundId: 2 })
         )
       );
     });

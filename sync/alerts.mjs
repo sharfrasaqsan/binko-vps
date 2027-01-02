@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { v2 as cloudinary } from "cloudinary";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -7,6 +8,65 @@ import { buildInitialKeyboard } from "./bot.mjs";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 const REQUEST_TIMEOUT_MS = 15_000;
+export const MAX_ALERT_ATTEMPTS = 5;
+const ALERT_BACKOFF_MS = [2, 5, 15, 30].map((m) => m * 60_000);
+
+function sanitizeErrorMessage(err) {
+  const raw = err instanceof Error ? err.message : String(err);
+  return raw.replace(/https?:\/\/\S+/gi, "[url]").slice(0, 200);
+}
+
+function toMs(val) {
+  if (typeof val?.toMillis === "function") return val.toMillis();
+  if (typeof val === "number" && Number.isFinite(val)) return val;
+  return 0;
+}
+
+async function sendTelegramText(botToken, chatId, text) {
+  const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+    }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.ok) {
+    const desc =
+      typeof body?.description === "string" ? body.description : res.statusText;
+    throw new Error(`Telegram sendMessage failed (${res.status}): ${desc}`);
+  }
+}
+
+function formatFallbackAlertText({
+  orderId,
+  uid,
+  name,
+  email,
+  planId,
+  months,
+  devices,
+  amount,
+  paymentReference,
+  error,
+}) {
+  return [
+    "Manual review needed: order slip alert failed",
+    `Order ID: ${orderId}`,
+    `UID: ${uid}`,
+    `Name: ${name || "Unknown"}`,
+    `Email: ${email || "Unknown"}`,
+    `Plan: ${planId || "Unknown"}`,
+    `Duration: ${months ?? "—"} ${months === 1 ? "month" : "months"}`,
+    `Connections: ${devices}`,
+    ...(typeof amount === "number" ? [`Amount: Rs ${amount}`] : []),
+    ...(paymentReference ? [`Ref: ${paymentReference}`] : []),
+    `Error: ${error}`,
+    "Please review this order in /admin/orders.",
+  ].join("\n");
+}
 
 function requireEnv(name) {
   const value = process.env[name]?.trim();
@@ -219,38 +279,58 @@ function formatCaption({
   ].join("\n");
 }
 
-async function main() {
-  const credentialsPath = requireEnv("GOOGLE_APPLICATION_CREDENTIALS");
-  const telegramBotToken = requireEnv("TELEGRAM_BOT_TOKEN");
-  const telegramChatId = requireEnv("TELEGRAM_CHAT_ID");
-  const cloudName = requireEnv("CLOUDINARY_CLOUD_NAME");
-  const cloudApiKey = requireEnv("CLOUDINARY_API_KEY");
-  const cloudApiSecret = requireEnv("CLOUDINARY_API_SECRET");
-
-  cloudinary.config({
-    cloud_name: cloudName,
-    api_key: cloudApiKey,
-    api_secret: cloudApiSecret,
-  });
-
-  const { auth, db } = initFirebase(credentialsPath);
+export async function processPendingOrderAlerts({
+  db,
+  auth,
+  telegramBotToken,
+  telegramChatId,
+  fetchSlip = fetchSlipFile,
+  sendDocument = sendTelegramDocument,
+  sendText = sendTelegramText,
+  now = Date.now(),
+  dryRun = false,
+  serverTimestamp = () => FieldValue.serverTimestamp(),
+  log = console,
+}) {
   const snapshot = await db
     .collection("orders")
     .where("status", "==", "pending")
     .get();
 
-  const pendingDocs = snapshot.docs.filter((doc) => doc.get("notifiedAt") == null);
+  const pendingDocs = snapshot.docs.filter(
+    (doc) => doc.get("notifiedAt") == null && doc.get("alertAbandonedAt") == null
+  );
 
   if (pendingDocs.length === 0) {
-    console.log("No unnotified pending orders.");
-    return;
+    log.log("No unnotified pending orders.");
+    return { notified: 0, skipped: 0, failed: 0, abandoned: 0 };
   }
 
   let notified = 0;
+  let skipped = 0;
   let failed = 0;
+  let abandoned = 0;
 
   for (const doc of pendingDocs) {
     const orderId = doc.id;
+    const prevAttempts =
+      typeof doc.get("alertAttempts") === "number" ? doc.get("alertAttempts") : 0;
+
+    if (prevAttempts >= MAX_ALERT_ATTEMPTS) {
+      skipped += 1;
+      continue;
+    }
+
+    if (prevAttempts > 0) {
+      const lastAttemptMs = toMs(doc.get("lastAlertAttemptAt"));
+      const backoffMs =
+        ALERT_BACKOFF_MS[Math.min(prevAttempts - 1, ALERT_BACKOFF_MS.length - 1)];
+      if (lastAttemptMs > 0 && now - lastAttemptMs < backoffMs) {
+        skipped += 1;
+        continue;
+      }
+    }
+
     const rawUid = doc.get("uid");
     const uid = typeof rawUid === "string" && rawUid ? rawUid : doc.id;
     const planId = doc.get("planId");
@@ -260,15 +340,28 @@ async function main() {
     const devices = rawDevices === 3 ? 3 : rawDevices === 2 ? 2 : 1;
     const slipPublicId = doc.get("slipPublicId");
 
+    let resolvedName = "Unknown";
+    let resolvedEmail = "Unknown";
+    let resolvedAmount = null;
+
     try {
-      if (typeof planId !== "string" || typeof months !== "number" || typeof slipPublicId !== "string") {
-        throw new Error("Order is missing required fields (planId, months, or slipPublicId)");
+      if (
+        typeof planId !== "string" ||
+        typeof months !== "number" ||
+        typeof slipPublicId !== "string"
+      ) {
+        throw new Error(
+          "Order is missing required fields (planId, months, or slipPublicId)"
+        );
       }
 
       const [{ name, email }, amount] = await Promise.all([
         resolveUserInfo(auth, db, uid),
         resolvePlanAmount(db, planId, months, devices),
       ]);
+      resolvedName = name;
+      resolvedEmail = email;
+      resolvedAmount = amount;
 
       const caption = formatCaption({
         orderId,
@@ -284,8 +377,8 @@ async function main() {
       const createdAtMs = doc.get("createdAt")?.toMillis?.() ?? 0;
       const replyMarkup = buildInitialKeyboard(orderId, createdAtMs);
 
-      if (DRY_RUN) {
-        console.log(
+      if (dryRun) {
+        log.log(
           `[dry-run] orders/${orderId}:`,
           JSON.stringify({
             uid,
@@ -301,9 +394,9 @@ async function main() {
           })
         );
       } else {
-        const slipFile = await fetchSlipFile(slipPublicId);
+        const slipFile = await fetchSlip(slipPublicId);
         const filename = `slip-${orderId.slice(0, 8)}.${slipFile.ext}`;
-        await sendTelegramDocument(
+        await sendDocument(
           telegramBotToken,
           telegramChatId,
           caption,
@@ -316,29 +409,102 @@ async function main() {
             customerName: name,
             customerEmail: email,
             amount,
-            notifiedAt: FieldValue.serverTimestamp(),
+            notifiedAt: serverTimestamp(),
           },
           { merge: true }
         );
-        console.log(`Notified orders/${orderId} (${planId}, ${months}m, Rs ${amount})`);
+        log.log(`Notified orders/${orderId} (${planId}, ${months}m, Rs ${amount})`);
       }
 
       notified += 1;
     } catch (err) {
       failed += 1;
-      const message = err instanceof Error ? err.message : String(err);
-      console.error(`Failed orders/${orderId}: ${message}`);
+      const shortError = sanitizeErrorMessage(err);
+      const nextAttempts = prevAttempts + 1;
+      const isAbandoned = nextAttempts >= MAX_ALERT_ATTEMPTS;
+      log.error(
+        `Failed orders/${orderId} (attempt ${nextAttempts}/${MAX_ALERT_ATTEMPTS}): ${shortError}`
+      );
+
+      if (!dryRun) {
+        const patch = {
+          alertAttempts: nextAttempts,
+          lastAlertAttemptAt: serverTimestamp(),
+          lastAlertError: shortError,
+          ...(isAbandoned ? { alertAbandonedAt: serverTimestamp() } : {}),
+        };
+        await doc.ref.set(patch, { merge: true }).catch(() => {});
+
+        if (isAbandoned) {
+          abandoned += 1;
+          const fallbackText = formatFallbackAlertText({
+            orderId,
+            uid,
+            name: resolvedName,
+            email: resolvedEmail,
+            planId,
+            months,
+            devices,
+            amount: resolvedAmount,
+            paymentReference,
+            error: shortError,
+          });
+          await sendText(telegramBotToken, telegramChatId, fallbackText).catch(
+            (tgErr) => {
+              log.error(
+                `Failed fallback alert for orders/${orderId}: ${sanitizeErrorMessage(tgErr)}`
+              );
+            }
+          );
+        }
+      }
     }
   }
 
-  console.log(`Done. notified=${notified} failed=${failed}${DRY_RUN ? " (dry-run)" : ""}`);
+  return { notified, skipped, failed, abandoned };
+}
+
+async function main() {
+  const credentialsPath = requireEnv("GOOGLE_APPLICATION_CREDENTIALS");
+  const telegramBotToken = requireEnv("TELEGRAM_BOT_TOKEN");
+  const telegramChatId = requireEnv("TELEGRAM_CHAT_ID");
+  const cloudName = requireEnv("CLOUDINARY_CLOUD_NAME");
+  const cloudApiKey = requireEnv("CLOUDINARY_API_KEY");
+  const cloudApiSecret = requireEnv("CLOUDINARY_API_SECRET");
+
+  cloudinary.config({
+    cloud_name: cloudName,
+    api_key: cloudApiKey,
+    api_secret: cloudApiSecret,
+  });
+
+  const { auth, db } = initFirebase(credentialsPath);
+  const { notified, skipped, failed, abandoned } = await processPendingOrderAlerts({
+    db,
+    auth,
+    telegramBotToken,
+    telegramChatId,
+    dryRun: DRY_RUN,
+  });
+
+  console.log(
+    `Done. notified=${notified} skipped=${skipped} failed=${failed} abandoned=${abandoned}${
+      DRY_RUN ? " (dry-run)" : ""
+    }`
+  );
   if (failed > 0) {
     process.exitCode = 1;
   }
 }
 
-main().catch((err) => {
-  const message = err instanceof Error ? err.message : String(err);
-  console.error(`Fatal error: ${message}`);
-  process.exit(1);
-});
+const isEntrypoint =
+  Boolean(process.argv[1]) &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isEntrypoint) {
+  main().catch((err) => {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`Fatal error: ${message}`);
+    process.exit(1);
+  });
+}

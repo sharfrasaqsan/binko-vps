@@ -122,7 +122,7 @@ export function createXuiClient({
       return res.json;
     },
 
-    async deleteClient(email, inboundId, uuid) {
+    async deleteClient(email, inboundId, uuid, options = {}) {
       const res = await request(
         "POST",
         `/panel/api/clients/delete/${encodeURIComponent(email)}`
@@ -145,6 +145,11 @@ export function createXuiClient({
         throw new Error(`Failed to delete client ${email}: ${fbMsg}`);
       }
       if (res.status === 404) {
+        if (options.confirmedExists === true) {
+          throw new Error(
+            `Failed to delete client ${email}: delete endpoint returned 404 and fallback inboundId/uuid is missing`
+          );
+        }
         return { success: true, alreadyDeleted: true };
       }
       const msg = res.json?.msg || `HTTP ${res.status}`;
@@ -419,7 +424,7 @@ export async function processApprovedOrders({
         const msg =
           "Cannot switch to a different plan before the current plan expires.";
         if (dryRun) {
-          log.log(`[dry-run] orders/${uid}: would fail (${msg})`);
+          log.log(`[dry-run] orders/${orderId}: would fail (${msg})`);
         } else {
           await orderDoc.ref.set(
             { status: "failed", error: msg },
@@ -455,7 +460,7 @@ export async function processApprovedOrders({
         const msg =
           "Cannot change number of connections before the current plan expires.";
         if (dryRun) {
-          log.log(`[dry-run] orders/${uid}: would fail (${msg})`);
+          log.log(`[dry-run] orders/${orderId}: would fail (${msg})`);
         } else {
           await orderDoc.ref.set(
             { status: "failed", error: msg },
@@ -548,7 +553,7 @@ export async function processApprovedOrders({
 
       if (dryRun) {
         log.log(
-          `[dry-run] orders/${uid}:`,
+          `[dry-run] orders/${orderId}:`,
           JSON.stringify({
             action: existingXuiName ? "renew_or_apply" : "create_or_update",
             xuiName: targetXuiName,
@@ -581,8 +586,9 @@ export async function processApprovedOrders({
       }
 
       const existingRemote = await xui.getClient(targetXuiName);
+      const createdNewRemote = !existingRemote;
 
-      if (!existingRemote) {
+      if (createdNewRemote) {
         const inbound = await xui.getInbound(effectiveInboundId);
         const template = extractTemplateSettings(inbound);
         await xui.addClient(
@@ -614,10 +620,12 @@ export async function processApprovedOrders({
       }
 
       let v2rayUrl =
-        typeof clientData?.v2rayUrl === "string" && clientData.v2rayUrl
+        !createdNewRemote &&
+        typeof clientData?.v2rayUrl === "string" &&
+        clientData.v2rayUrl
           ? clientData.v2rayUrl
           : null;
-      if (!v2rayUrl) {
+      if (createdNewRemote || !v2rayUrl) {
         const links = await xui.getClientLinks(targetXuiName);
         v2rayUrl = links[0] ?? null;
       }
@@ -634,6 +642,9 @@ export async function processApprovedOrders({
         expiry: newPaidUntil,
         periodStart,
         lastResetPeriod,
+        serverMissing: false,
+        manualOverride: false,
+        pendingPanelSync: false,
         ...(v2rayUrl ? { v2rayUrl } : {}),
         ...(displayName ? { name: displayName } : {}),
         ...(shouldResetTraffic ? { upload: 0, download: 0 } : {}),
@@ -670,7 +681,7 @@ export async function processApprovedOrders({
     } catch (err) {
       failed += 1;
       const message = err instanceof Error ? err.message : String(err);
-      log.error(`Failed orders/${uid}: ${message}`);
+      log.error(`Failed orders/${orderId}: ${message}`);
       if (!dryRun) {
         await orderDoc.ref
           .set({ status: "failed", error: message }, { merge: true })
@@ -846,6 +857,8 @@ export async function processAdminClientEdits({
           expiry,
           paidUntil: expiry,
           manualOverride,
+          pendingPanelSync: false,
+          serverMissing: false,
           updatedAt: ts,
         },
         { merge: true }
@@ -909,12 +922,17 @@ export async function processClientDeletions({
       }
 
       if (xuiName && typeof xui.deleteClient === "function") {
-        const remote =
-          typeof xui.getClient === "function"
-            ? await xui.getClient(xuiName).catch(() => null)
-            : null;
-        if (remote || inboundId) {
-          await xui.deleteClient(xuiName, inboundId, remote?.id);
+        if (typeof xui.getClient === "function") {
+          const remote = await xui.getClient(xuiName);
+          if (remote) {
+            await xui.deleteClient(xuiName, inboundId, remote?.id, {
+              confirmedExists: true,
+            });
+          }
+        } else {
+          await xui.deleteClient(xuiName, inboundId, undefined, {
+            confirmedExists: false,
+          });
         }
       }
 
