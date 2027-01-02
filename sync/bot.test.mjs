@@ -75,17 +75,21 @@ function createMockTg() {
 const silentLog = { log: () => {}, error: () => {} };
 
 describe("bot.mjs", () => {
-  it("encodes and decodes callback data within Telegram's 64-byte limit", () => {
-    const uid = "a1b2c3d4e5f6g7h8i9j0k1l2m3n4"; // 28-char Firebase UID
+  it("encodes and decodes callback data within Telegram's 64-byte limit for legacy UIDs and auto-IDs", () => {
+    const legacyUid = "a1b2c3d4e5f6g7h8i9j0k1l2m3n4"; // 28-char Firebase UID
+    const autoOrderId = "k9LmN2pQrStUvWxYz012"; // 20-char Firestore auto-ID
     const createdAtMs = 1766651200000;
-    const raw = buildCallbackData("ap", uid, createdAtMs);
-    assert.ok(Buffer.byteLength(raw, "utf8") <= 64);
-    const parsed = parseCallbackData(raw);
-    assert.deepEqual(parsed, {
-      action: "ap",
-      uid,
-      tsB36: createdAtMs.toString(36),
-    });
+
+    for (const orderId of [legacyUid, autoOrderId]) {
+      const raw = buildCallbackData("ap", orderId, createdAtMs);
+      assert.ok(Buffer.byteLength(raw, "utf8") <= 64);
+      const parsed = parseCallbackData(raw);
+      assert.deepEqual(parsed, {
+        action: "ap",
+        orderId,
+        tsB36: createdAtMs.toString(36),
+      });
+    }
   });
 
   it("ignores callback queries when sender or chat does not match TELEGRAM_CHAT_ID", async () => {
@@ -287,5 +291,115 @@ describe("bot.mjs", () => {
     assert.equal(res.dryRun, true);
     assert.equal(db._get("user1").status, "pending");
     assert.equal(tg.calls.length, 0);
+  });
+
+  it("handles auto-ID order documents (where data.uid !== doc.id) for approve, cancel, reject, and stale checks", async () => {
+    const createdAtMs = 1766651200000;
+    const autoOrderId1 = "k9LmN2pQrStUvWxYz012";
+    const autoOrderId2 = "m3NoP4qRsTuVwXyZ5678";
+    const ownerUid = "a1b2c3d4e5f6g7h8i9j0k1l2m3n4";
+
+    const db = createInMemoryOrdersDb({
+      [autoOrderId1]: {
+        uid: ownerUid,
+        status: "pending",
+        createdAt: createdAtMs,
+      },
+      [autoOrderId2]: {
+        uid: ownerUid,
+        status: "pending",
+        createdAt: createdAtMs,
+      },
+    });
+    const tg = createMockTg();
+
+    // Tap 1: Approve on auto-ID order -> requests confirmation using autoOrderId1
+    const tap1 = await handleCallbackQuery({
+      callbackQuery: {
+        id: "q1",
+        from: { id: 123456 },
+        data: buildCallbackData("ap", autoOrderId1, createdAtMs),
+        message: { message_id: 20, chat: { id: 123456 }, caption: "Auto order 1" },
+      },
+      allowedChatId: "123456",
+      db,
+      tg,
+      log: silentLog,
+    });
+    assert.equal(tap1.status, "confirm_requested");
+    assert.deepEqual(
+      tg.calls[1].replyMarkup,
+      buildConfirmKeyboard(autoOrderId1, createdAtMs)
+    );
+
+    // Cancel -> restores initial keyboard with autoOrderId1
+    const cancelRes = await handleCallbackQuery({
+      callbackQuery: {
+        id: "q2",
+        from: { id: 123456 },
+        data: buildCallbackData("cn", autoOrderId1, createdAtMs),
+        message: { message_id: 20, chat: { id: 123456 }, caption: "Auto order 1" },
+      },
+      allowedChatId: "123456",
+      db,
+      tg,
+      log: silentLog,
+    });
+    assert.equal(cancelRes.status, "cancelled");
+    assert.deepEqual(
+      tg.calls[3].replyMarkup,
+      buildInitialKeyboard(autoOrderId1, createdAtMs)
+    );
+
+    // Confirm Approve -> approves autoOrderId1 without touching autoOrderId2
+    const tap2 = await handleCallbackQuery({
+      callbackQuery: {
+        id: "q3",
+        from: { id: 123456 },
+        data: buildCallbackData("ac", autoOrderId1, createdAtMs),
+        message: { message_id: 20, chat: { id: 123456 }, caption: "Auto order 1" },
+      },
+      allowedChatId: "123456",
+      db,
+      tg,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+    assert.equal(tap2.status, "approved");
+    assert.equal(db._get(autoOrderId1).status, "approved");
+    assert.equal(db._get(autoOrderId2).status, "pending");
+
+    // Stale callback on autoOrderId2 -> rejected_tx
+    const staleRes = await handleCallbackQuery({
+      callbackQuery: {
+        id: "q4",
+        from: { id: 123456 },
+        data: buildCallbackData("rj", autoOrderId2, createdAtMs - 5000),
+        message: { message_id: 21, chat: { id: 123456 }, caption: "Auto order 2" },
+      },
+      allowedChatId: "123456",
+      db,
+      tg,
+      log: silentLog,
+    });
+    assert.equal(staleRes.status, "rejected_tx");
+    assert.equal(db._get(autoOrderId2).status, "pending");
+
+    // Valid Reject on autoOrderId2 -> rejected
+    const rejectRes = await handleCallbackQuery({
+      callbackQuery: {
+        id: "q5",
+        from: { id: 123456 },
+        data: buildCallbackData("rj", autoOrderId2, createdAtMs),
+        message: { message_id: 21, chat: { id: 123456 }, caption: "Auto order 2" },
+      },
+      allowedChatId: "123456",
+      db,
+      tg,
+      serverTimestamp: () => "TS",
+      log: silentLog,
+    });
+    assert.equal(rejectRes.status, "rejected");
+    assert.equal(db._get(autoOrderId2).status, "rejected");
   });
 });

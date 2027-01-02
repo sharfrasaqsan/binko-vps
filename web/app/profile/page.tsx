@@ -199,11 +199,15 @@ export default function ProfilePage() {
     setSaving(true);
     try {
       const db = getFirebaseDb();
-      await setDoc(doc(db, "users", user.uid), {
-        name: cleanName,
-        phone: cleanPhone,
-        updatedAt: serverTimestamp(),
-      });
+      await setDoc(
+        doc(db, "users", user.uid),
+        {
+          name: cleanName,
+          phone: cleanPhone,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
       await updateProfile(user, { displayName: cleanName });
       setSaveSuccess("Profile saved.");
     } catch {

@@ -9,11 +9,11 @@ const JWKS = createRemoteJWKSet(
   )
 );
 
-const ALLOWED_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "application/pdf",
-]);
+const CONTENT_TYPE_ALLOWED_FORMATS: Record<string, string> = {
+  "image/jpeg": "jpg,jpeg",
+  "image/png": "png",
+  "application/pdf": "pdf",
+};
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 function signCloudinaryParams(
@@ -99,10 +99,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  if (
-    typeof body.contentType !== "string" ||
-    !ALLOWED_TYPES.has(body.contentType)
-  ) {
+  const allowedFormats =
+    typeof body.contentType === "string"
+      ? CONTENT_TYPE_ALLOWED_FORMATS[body.contentType]
+      : undefined;
+
+  if (!allowedFormats) {
     return NextResponse.json(
       { error: "Only JPG, PNG, or PDF files are allowed." },
       { status: 400 }
@@ -127,6 +129,7 @@ export async function POST(request: Request) {
 
   const signature = signCloudinaryParams(
     {
+      allowed_formats: allowedFormats,
       public_id: publicId,
       timestamp: String(timestamp),
       type,
@@ -141,5 +144,6 @@ export async function POST(request: Request) {
     signature,
     publicId,
     type,
+    allowedFormats,
   });
 }

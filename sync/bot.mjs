@@ -15,9 +15,9 @@ function requireEnv(name, env = process.env) {
   return value;
 }
 
-export function buildCallbackData(action, uid, createdAtMs) {
+export function buildCallbackData(action, orderId, createdAtMs) {
   const tsB36 = Math.max(0, Math.trunc(createdAtMs || 0)).toString(36);
-  const data = `${action}:${uid}:${tsB36}`;
+  const data = `${action}:${orderId}:${tsB36}`;
   if (Buffer.byteLength(data, "utf8") > MAX_CALLBACK_BYTES) {
     throw new Error(`Callback data exceeds ${MAX_CALLBACK_BYTES} bytes`);
   }
@@ -28,32 +28,41 @@ export function parseCallbackData(raw) {
   if (typeof raw !== "string") return null;
   const parts = raw.split(":");
   if (parts.length !== 3) return null;
-  const [action, uid, tsB36] = parts;
+  const [action, orderId, tsB36] = parts;
   if (!["ap", "ac", "rj", "cn"].includes(action)) return null;
-  if (!uid || !tsB36) return null;
-  return { action, uid, tsB36 };
+  if (!orderId || !tsB36) return null;
+  return { action, orderId, tsB36 };
 }
 
-export function buildInitialKeyboard(uid, createdAtMs) {
+export function buildInitialKeyboard(orderId, createdAtMs) {
   return {
     inline_keyboard: [
       [
-        { text: "Approve", callback_data: buildCallbackData("ap", uid, createdAtMs) },
-        { text: "Reject", callback_data: buildCallbackData("rj", uid, createdAtMs) },
+        {
+          text: "Approve",
+          callback_data: buildCallbackData("ap", orderId, createdAtMs),
+        },
+        {
+          text: "Reject",
+          callback_data: buildCallbackData("rj", orderId, createdAtMs),
+        },
       ],
     ],
   };
 }
 
-export function buildConfirmKeyboard(uid, createdAtMs) {
+export function buildConfirmKeyboard(orderId, createdAtMs) {
   return {
     inline_keyboard: [
       [
         {
           text: "Confirm Approve",
-          callback_data: buildCallbackData("ac", uid, createdAtMs),
+          callback_data: buildCallbackData("ac", orderId, createdAtMs),
         },
-        { text: "Cancel", callback_data: buildCallbackData("cn", uid, createdAtMs) },
+        {
+          text: "Cancel",
+          callback_data: buildCallbackData("cn", orderId, createdAtMs),
+        },
       ],
     ],
   };
@@ -145,16 +154,16 @@ export async function handleCallbackQuery({
     return { ignored: true };
   }
 
-  const { action, uid, tsB36 } = parsed;
+  const { action, orderId, tsB36 } = parsed;
   const messageId = callbackQuery.message?.message_id;
   const baseCaption = stripStatusLine(callbackQuery.message?.caption);
 
   if (dryRun) {
-    log.log(`[dry-run] callback ${action} for orders/${uid} (ts=${tsB36})`);
-    return { dryRun: true, action, uid };
+    log.log(`[dry-run] callback ${action} for orders/${orderId} (ts=${tsB36})`);
+    return { dryRun: true, action, orderId };
   }
 
-  const orderRef = db.collection("orders").doc(uid);
+  const orderRef = db.collection("orders").doc(orderId);
 
   if (action === "ap") {
     const snap = await orderRef.get();
@@ -183,7 +192,7 @@ export async function handleCallbackQuery({
     await tg.editMessageReplyMarkup(
       chatId,
       messageId,
-      buildConfirmKeyboard(uid, createdAtMs)
+      buildConfirmKeyboard(orderId, createdAtMs)
     );
     return { status: "confirm_requested" };
   }
@@ -194,7 +203,7 @@ export async function handleCallbackQuery({
     await tg.editMessageReplyMarkup(
       chatId,
       messageId,
-      buildInitialKeyboard(uid, createdAtMs)
+      buildInitialKeyboard(orderId, createdAtMs)
     );
     return { status: "cancelled" };
   }
@@ -245,7 +254,7 @@ export async function handleCallbackQuery({
     `${baseCaption.slice(0, 980)}\n\nStatus: ${label}`,
     { inline_keyboard: [] }
   );
-  log.log(`Order orders/${uid} marked ${targetStatus} via Telegram`);
+  log.log(`Order orders/${orderId} marked ${targetStatus} via Telegram`);
   return { status: targetStatus };
 }
 

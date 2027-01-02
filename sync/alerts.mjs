@@ -30,35 +30,93 @@ function initFirebase(credentialsPath) {
   };
 }
 
-function mimeToExt(contentType) {
-  if (contentType.includes("png")) return "png";
-  if (contentType.includes("pdf")) return "pdf";
-  return "jpg";
+function mimeToExt(contentType, fallbackFormat = "") {
+  const fmt = typeof fallbackFormat === "string" ? fallbackFormat.toLowerCase() : "";
+  if (fmt === "pdf" || contentType.includes("pdf")) return "pdf";
+  if (fmt === "png" || contentType.includes("png")) return "png";
+  if (fmt === "jpg" || fmt === "jpeg" || contentType.includes("jpeg") || contentType.includes("jpg")) {
+    return "jpg";
+  }
+  return fmt || "jpg";
 }
 
-function buildSignedSlipUrl(slipPublicId) {
-  return cloudinary.url(slipPublicId, {
-    type: "authenticated",
-    resource_type: "image",
-    sign_url: true,
-    secure: true,
-  });
+function getCloudinaryHttpCode(err) {
+  if (!err || typeof err !== "object") return null;
+  if (typeof err.http_code === "number") return err.http_code;
+  if (err.error && typeof err.error.http_code === "number") return err.error.http_code;
+  return null;
+}
+
+async function resolveSlipDownloadTarget(slipPublicId) {
+  const expiresAt = Math.floor(Date.now() / 1000) + 120;
+
+  try {
+    const imgRes = await cloudinary.api.resource(slipPublicId, {
+      resource_type: "image",
+      type: "authenticated",
+    });
+    const format = typeof imgRes?.format === "string" ? imgRes.format.toLowerCase() : "";
+    const url = cloudinary.utils.private_download_url(slipPublicId, format, {
+      resource_type: "image",
+      type: "authenticated",
+      expires_at: expiresAt,
+    });
+    return { url, format };
+  } catch (imgErr) {
+    const code = getCloudinaryHttpCode(imgErr);
+    if (code !== null && code !== 404) throw imgErr;
+  }
+
+  for (const candidateId of [slipPublicId, `${slipPublicId}.pdf`]) {
+    try {
+      const rawRes = await cloudinary.api.resource(candidateId, {
+        resource_type: "raw",
+        type: "authenticated",
+      });
+      const format =
+        typeof rawRes?.format === "string" && rawRes.format
+          ? rawRes.format.toLowerCase()
+          : candidateId.endsWith(".pdf")
+          ? "pdf"
+          : "";
+      const url = cloudinary.utils.private_download_url(candidateId, "", {
+        resource_type: "raw",
+        type: "authenticated",
+        expires_at: expiresAt,
+      });
+      return { url, format };
+    } catch (rawErr) {
+      const code = getCloudinaryHttpCode(rawErr);
+      if (code !== null && code !== 404) throw rawErr;
+    }
+  }
+
+  throw new Error("Slip asset not found in Cloudinary");
 }
 
 async function fetchSlipFile(slipPublicId) {
-  const signedUrl = buildSignedSlipUrl(slipPublicId);
-  const res = await fetch(signedUrl, {
+  const { url, format } = await resolveSlipDownloadTarget(slipPublicId);
+  const res = await fetch(url, {
     method: "GET",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`Failed to fetch slip (${res.status} ${res.statusText})`);
   }
-  const contentType = res.headers.get("content-type") || "application/octet-stream";
+  const rawContentType = res.headers.get("content-type") || "";
+  const ext = mimeToExt(rawContentType, format);
+  const contentType =
+    rawContentType && rawContentType !== "application/octet-stream"
+      ? rawContentType
+      : ext === "pdf"
+      ? "application/pdf"
+      : ext === "png"
+      ? "image/png"
+      : "image/jpeg";
   const buffer = await res.arrayBuffer();
   return {
     blob: new Blob([buffer], { type: contentType }),
-    ext: mimeToExt(contentType),
+    ext,
   };
 }
 
@@ -228,8 +286,9 @@ async function main() {
 
       if (DRY_RUN) {
         console.log(
-          `[dry-run] orders/${uid}:`,
+          `[dry-run] orders/${orderId}:`,
           JSON.stringify({
+            uid,
             customerName: name,
             customerEmail: email,
             planId,
@@ -243,7 +302,7 @@ async function main() {
         );
       } else {
         const slipFile = await fetchSlipFile(slipPublicId);
-        const filename = `slip-${uid.slice(0, 8)}.${slipFile.ext}`;
+        const filename = `slip-${orderId.slice(0, 8)}.${slipFile.ext}`;
         await sendTelegramDocument(
           telegramBotToken,
           telegramChatId,
@@ -261,14 +320,14 @@ async function main() {
           },
           { merge: true }
         );
-        console.log(`Notified orders/${uid} (${planId}, ${months}m, Rs ${amount})`);
+        console.log(`Notified orders/${orderId} (${planId}, ${months}m, Rs ${amount})`);
       }
 
       notified += 1;
     } catch (err) {
       failed += 1;
       const message = err instanceof Error ? err.message : String(err);
-      console.error(`Failed orders/${uid}: ${message}`);
+      console.error(`Failed orders/${orderId}: ${message}`);
     }
   }
 

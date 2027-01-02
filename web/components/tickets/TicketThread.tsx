@@ -104,6 +104,7 @@ export function TicketThread({
           updatedAt: serverTimestamp(),
           lastMessageAt: serverTimestamp(),
           lastMessageBy: "admin",
+          needsAdminAlert: false,
         });
       } else {
         batch.update(ticketRef, {
@@ -111,6 +112,7 @@ export function TicketThread({
           updatedAt: serverTimestamp(),
           lastMessageAt: serverTimestamp(),
           lastMessageBy: "client",
+          needsAdminAlert: true,
         });
       }
 

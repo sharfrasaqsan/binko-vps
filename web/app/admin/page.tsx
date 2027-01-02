@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   collection,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -62,9 +63,30 @@ function findClientPhone(
   return extractPhoneDigits(matchedLead?.contact);
 }
 
-function buildExpiryWhatsAppUrl(phoneDigits: string, client: AdminClientDoc): string {
+function resolveClientPlanLabel(
+  client: AdminClientDoc,
+  plansGbMap: Record<string, number>
+): string {
+  if (typeof client.limit === "number") {
+    if (client.limit === 0) return "Unlimited";
+    if (client.limit > 0) {
+      return formatPlanName(
+        client.planId,
+        Math.round(client.limit / 1024 ** 3)
+      );
+    }
+  }
+  const planGb = client.planId ? plansGbMap[client.planId] : undefined;
+  return formatPlanName(client.planId, planGb);
+}
+
+function buildExpiryWhatsAppUrl(
+  phoneDigits: string,
+  client: AdminClientDoc,
+  plansGbMap: Record<string, number>
+): string {
   const name = client.name || client.xuiName || "there";
-  const plan = formatPlanName(client.planId);
+  const plan = resolveClientPlanLabel(client, plansGbMap);
   const endDate = formatAdminMsDate(client.expiry);
   const appUrl =
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
@@ -99,6 +121,7 @@ function AdminDashboardContent() {
   const [userProfiles, setUserProfiles] = useState<
     Record<string, { name?: string; phone?: string; isPersonal?: boolean }>
   >({});
+  const [plansGbMap, setPlansGbMap] = useState<Record<string, number>>({});
   const [bandwidth, setBandwidth] = useState<ServerBandwidthDoc | null>(null);
   const [health, setHealth] = useState<{
     lastSyncAt?: Timestamp | null;
@@ -259,6 +282,17 @@ function AdminDashboardContent() {
       },
       onListenerError("users")
     );
+
+    getDocs(collection(db, "plans"))
+      .then((snap) => {
+        const map: Record<string, number> = {};
+        for (const d of snap.docs) {
+          const gb = d.data()?.gb;
+          if (typeof gb === "number") map[d.id] = gb;
+        }
+        setPlansGbMap(map);
+      })
+      .catch(() => {});
 
     return () => {
       unsubOrders();
@@ -558,13 +592,17 @@ function AdminDashboardContent() {
                         {client.name || client.xuiName || client.id}
                       </Link>
                       <p className="mt-0.5 text-xs text-muted">
-                        {formatPlanName(client.planId)} · Ends{" "}
+                        {resolveClientPlanLabel(client, plansGbMap)} · Ends{" "}
                         {formatAdminMsDate(client.expiry)}
                       </p>
                     </div>
                     {phoneDigits ? (
                       <a
-                        href={buildExpiryWhatsAppUrl(phoneDigits, client)}
+                        href={buildExpiryWhatsAppUrl(
+                          phoneDigits,
+                          client,
+                          plansGbMap
+                        )}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="shrink-0 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle motion-reduce:transition-none"
@@ -617,7 +655,11 @@ function AdminDashboardContent() {
                       {order.customerName || order.customerEmail || order.id}
                     </p>
                     <p className="mt-0.5 text-xs text-muted">
-                      {formatPlanName(order.planId)} · {order.months ?? "—"}{" "}
+                      {formatPlanName(
+                        order.planId,
+                        order.planId ? plansGbMap[order.planId] : undefined
+                      )}{" "}
+                      · {order.months ?? "—"}{" "}
                       {order.months === 1 ? "month" : "months"} ·{" "}
                       {order.devices === 3
                         ? "3 conn"

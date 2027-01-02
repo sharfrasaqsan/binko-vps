@@ -12,6 +12,68 @@ const JWKS = createRemoteJWKSet(
 const URL_TTL_SECONDS = 120;
 const SLIP_PUBLIC_ID_RE = /^slips\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,128}$/;
 
+interface ResolvedSlipAsset {
+  publicId: string;
+  resourceType: "image" | "raw";
+  format: string;
+}
+
+function getCloudinaryHttpCode(err: unknown): number | null {
+  if (!err || typeof err !== "object") return null;
+  const direct = (err as { http_code?: unknown }).http_code;
+  if (typeof direct === "number") return direct;
+  const nested = (err as { error?: { http_code?: unknown } }).error?.http_code;
+  return typeof nested === "number" ? nested : null;
+}
+
+async function resolveSlipAsset(
+  slipPublicId: string
+): Promise<ResolvedSlipAsset | null> {
+  try {
+    const imgRes = (await cloudinary.api.resource(slipPublicId, {
+      resource_type: "image",
+      type: "authenticated",
+    })) as { format?: unknown };
+    return {
+      publicId: slipPublicId,
+      resourceType: "image",
+      format: typeof imgRes?.format === "string" ? imgRes.format.toLowerCase() : "",
+    };
+  } catch (imgErr) {
+    const code = getCloudinaryHttpCode(imgErr);
+    if (code !== null && code !== 404) {
+      throw imgErr;
+    }
+  }
+
+  for (const candidateId of [slipPublicId, `${slipPublicId}.pdf`]) {
+    try {
+      const rawRes = (await cloudinary.api.resource(candidateId, {
+        resource_type: "raw",
+        type: "authenticated",
+      })) as { format?: unknown };
+      const detectedFormat =
+        typeof rawRes?.format === "string" && rawRes.format
+          ? rawRes.format.toLowerCase()
+          : candidateId.endsWith(".pdf")
+          ? "pdf"
+          : "";
+      return {
+        publicId: candidateId,
+        resourceType: "raw",
+        format: detectedFormat,
+      };
+    } catch (rawErr) {
+      const code = getCloudinaryHttpCode(rawErr);
+      if (code !== null && code !== 404) {
+        throw rawErr;
+      }
+    }
+  }
+
+  return null;
+}
+
 export async function POST(request: Request) {
   const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim();
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
@@ -93,12 +155,39 @@ export async function POST(request: Request) {
     api_secret: apiSecret,
   });
 
-  const expiresAt = Math.floor(Date.now() / 1000) + URL_TTL_SECONDS;
-  const url = cloudinary.utils.private_download_url(body.slipPublicId, "", {
-    resource_type: "image",
-    type: "authenticated",
-    expires_at: expiresAt,
-  });
+  let asset: ResolvedSlipAsset | null;
+  try {
+    asset = await resolveSlipAsset(body.slipPublicId);
+  } catch {
+    return NextResponse.json(
+      { error: "Could not inspect payment slip asset." },
+      { status: 502 }
+    );
+  }
 
-  return NextResponse.json({ url, expiresAt });
+  if (!asset) {
+    return NextResponse.json(
+      { error: "Payment slip not found." },
+      { status: 404 }
+    );
+  }
+
+  const expiresAt = Math.floor(Date.now() / 1000) + URL_TTL_SECONDS;
+  const downloadFormat = asset.resourceType === "raw" ? "" : asset.format;
+  const url = cloudinary.utils.private_download_url(
+    asset.publicId,
+    downloadFormat,
+    {
+      resource_type: asset.resourceType,
+      type: "authenticated",
+      expires_at: expiresAt,
+    }
+  );
+
+  return NextResponse.json({
+    url,
+    expiresAt,
+    format: asset.format,
+    resourceType: asset.resourceType,
+  });
 }

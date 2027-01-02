@@ -14,9 +14,9 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
-  setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 import {
   getFirebaseAuth,
@@ -190,7 +190,8 @@ export default function ClientTicketsPage() {
         "Client"
       ).slice(0, 120);
 
-      await setDoc(ticketRef, {
+      const batch = writeBatch(db);
+      batch.set(ticketRef, {
         uid: user.uid,
         customerName,
         customerEmail: (user.email || "").slice(0, 160),
@@ -202,15 +203,17 @@ export default function ClientTicketsPage() {
         updatedAt: serverTimestamp(),
         lastMessageAt: serverTimestamp(),
         lastMessageBy: "client",
+        needsAdminAlert: true,
       });
 
-      await setDoc(msgRef, {
+      batch.set(msgRef, {
         senderUid: user.uid,
         senderName: customerName,
         senderRole: "client",
         body: cleanMessage,
         createdAt: serverTimestamp(),
       });
+      await batch.commit();
       setSubject("");
       setMessage("");
       setCategory("connection");
@@ -232,8 +235,6 @@ export default function ClientTicketsPage() {
       await updateDoc(doc(db, "tickets", ticket.id), {
         status: ticket.status === "closed" ? "open" : "closed",
         updatedAt: serverTimestamp(),
-        lastMessageAt: serverTimestamp(),
-        lastMessageBy: "client",
       });
     } catch {
       setError("Could not update ticket status.");

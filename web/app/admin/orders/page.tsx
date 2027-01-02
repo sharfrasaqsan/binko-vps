@@ -241,11 +241,29 @@ function AdminOrdersContent({
         },
         body: JSON.stringify({ slipPublicId: order.slipPublicId }),
       });
-      const data = (await res.json()) as { url?: string; error?: string };
+      const data = (await res.json()) as {
+        url?: string;
+        format?: string;
+        resourceType?: "image" | "raw";
+        error?: string;
+      };
       if (!res.ok || !data.url) {
         throw new Error(data.error || "Could not get slip URL.");
       }
-      window.open(data.url, "_blank", "noopener,noreferrer");
+      const opened = window.open(data.url, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        const link = document.createElement("a");
+        link.href = data.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        if (data.format === "pdf" || data.resourceType === "raw") {
+          const ext = data.format || "pdf";
+          link.download = `slip-${order.id.slice(0, 8)}.${ext}`;
+        }
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open slip.");
     } finally {

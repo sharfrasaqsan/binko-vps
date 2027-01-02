@@ -10,6 +10,7 @@ import {
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -19,6 +20,7 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 
 const PROJECT_ID = "binko-rules-test";
@@ -86,6 +88,7 @@ function validTicketData(uid, overrides = {}) {
     updatedAt: serverTimestamp(),
     lastMessageAt: serverTimestamp(),
     lastMessageBy: "client",
+    needsAdminAlert: true,
     ...overrides,
   };
 }
@@ -211,6 +214,95 @@ describe("Firestore security rules", () => {
       assert.equal(updated.data().name, "Alice Perera");
       assert.equal(updated.data().phone, "+94 77 123 4567");
       assert.ok(updated.data().updatedAt instanceof Timestamp);
+    });
+
+    it("preserves admin-managed blocked and isPersonal flags on merge update and denies user tampering", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), "users", "alice"), {
+          name: "Alice",
+          phone: "",
+          blocked: true,
+          isPersonal: true,
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+
+      // Merge update of allowed fields preserves blocked & isPersonal
+      await assertSucceeds(
+        setDoc(
+          doc(aliceDb, "users", "alice"),
+          {
+            name: "Alice Updated",
+            phone: "+94 77 123 4567",
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        )
+      );
+
+      const afterMerge = await assertSucceeds(
+        getDoc(doc(aliceDb, "users", "alice"))
+      );
+      assert.equal(afterMerge.data().name, "Alice Updated");
+      assert.equal(afterMerge.data().phone, "+94 77 123 4567");
+      assert.equal(afterMerge.data().blocked, true);
+      assert.equal(afterMerge.data().isPersonal, true);
+
+      // Non-merge setDoc would delete blocked & isPersonal and must be denied
+      await assertFails(
+        setDoc(doc(aliceDb, "users", "alice"), {
+          name: "Alice Overwrite",
+          phone: "",
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // User cannot modify or delete blocked / isPersonal
+      await assertFails(
+        updateDoc(doc(aliceDb, "users", "alice"), {
+          blocked: false,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(aliceDb, "users", "alice"), {
+          isPersonal: false,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(aliceDb, "users", "alice"), {
+          blocked: deleteField(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        updateDoc(doc(aliceDb, "users", "alice"), {
+          isPersonal: deleteField(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // User cannot set blocked or isPersonal on initial create either
+      const bobDb = testEnv.authenticatedContext("bob").firestore();
+      await assertFails(
+        setDoc(doc(bobDb, "users", "bob"), {
+          name: "Bob",
+          phone: "",
+          blocked: false,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      await assertFails(
+        setDoc(doc(bobDb, "users", "bob"), {
+          name: "Bob",
+          phone: "",
+          isPersonal: true,
+          updatedAt: serverTimestamp(),
+        })
+      );
     });
 
     it("denies owner from reading or writing another user's profile, listing users, or deleting own profile", async () => {
@@ -1778,8 +1870,6 @@ describe("Firestore security rules", () => {
         updateDoc(doc(aliceDb, "tickets", "t-1"), {
           status: "closed",
           updatedAt: serverTimestamp(),
-          lastMessageAt: serverTimestamp(),
-          lastMessageBy: "client",
         })
       );
 
@@ -1787,8 +1877,40 @@ describe("Firestore security rules", () => {
         updateDoc(doc(aliceDb, "tickets", "t-1"), {
           status: "open",
           updatedAt: serverTimestamp(),
+        })
+      );
+
+      // Client reply sets needsAdminAlert: true along with lastMessageAt/lastMessageBy
+      await assertSucceeds(
+        updateDoc(doc(aliceDb, "tickets", "t-1"), {
+          status: "open",
+          updatedAt: serverTimestamp(),
           lastMessageAt: serverTimestamp(),
           lastMessageBy: "client",
+          needsAdminAlert: true,
+        })
+      );
+
+      // Atomic writeBatch creation of ticket + first message succeeds
+      const batch = writeBatch(aliceDb);
+      batch.set(doc(aliceDb, "tickets", "t-batch"), validTicketData("alice"));
+      batch.set(
+        doc(aliceDb, "tickets", "t-batch", "messages", "m-1"),
+        validMessageData("alice", "client")
+      );
+      await assertSucceeds(batch.commit());
+
+      // Client cannot set needsAdminAlert: false on create or update
+      await assertFails(
+        setDoc(
+          doc(aliceDb, "tickets", "t-bad-alert"),
+          validTicketData("alice", { needsAdminAlert: false })
+        )
+      );
+      await assertFails(
+        updateDoc(doc(aliceDb, "tickets", "t-1"), {
+          needsAdminAlert: false,
+          updatedAt: serverTimestamp(),
         })
       );
     });

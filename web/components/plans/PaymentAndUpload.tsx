@@ -208,6 +208,7 @@ export function PaymentAndUpload({
         signature?: string;
         publicId?: string;
         type?: string;
+        allowedFormats?: string;
       };
 
       if (
@@ -217,7 +218,8 @@ export function PaymentAndUpload({
         !signData.timestamp ||
         !signData.signature ||
         !signData.publicId ||
-        !signData.type
+        !signData.type ||
+        !signData.allowedFormats
       ) {
         throw new Error(signData.error || "Could not prepare slip upload.");
       }
@@ -229,6 +231,7 @@ export function PaymentAndUpload({
       formData.append("signature", signData.signature);
       formData.append("public_id", signData.publicId);
       formData.append("type", signData.type);
+      formData.append("allowed_formats", signData.allowedFormats);
 
       const uploadRes = await fetch(
         `https://api.cloudinary.com/v1_1/${signData.cloudName}/auto/upload`,

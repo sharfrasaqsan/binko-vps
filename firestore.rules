@@ -173,6 +173,11 @@ service cloud.firestore {
              get(/databases/$(database)/documents/tickets/$(ticketId)).data.uid == request.auth.uid;
     }
 
+    function isTicketOwnerAfter(ticketId) {
+      return isAuthenticated() &&
+             getAfter(/databases/$(database)/documents/tickets/$(ticketId)).data.uid == request.auth.uid;
+    }
+
     // ===============================================================
     // Domain Validators
     // ===============================================================
@@ -391,7 +396,7 @@ service cloud.firestore {
     }
 
     function isValidTicketCreate(data) {
-      return hasExactFields(data, ['uid', 'customerName', 'customerEmail', 'subject', 'category', 'priority', 'status', 'createdAt', 'updatedAt', 'lastMessageAt', 'lastMessageBy']) &&
+      return hasExactFields(data, ['uid', 'customerName', 'customerEmail', 'subject', 'category', 'priority', 'status', 'createdAt', 'updatedAt', 'lastMessageAt', 'lastMessageBy', 'needsAdminAlert']) &&
              data.uid is string &&
              data.uid == request.auth.uid &&
              data.customerName is string &&
@@ -407,28 +412,29 @@ service cloud.firestore {
              data.priority in ['low', 'normal', 'high'] &&
              data.status == 'open' &&
              data.lastMessageBy == 'client' &&
+             data.needsAdminAlert == true &&
              data.createdAt == request.time &&
              data.updatedAt == request.time &&
              data.lastMessageAt == request.time;
     }
 
     function isValidTicketAdminUpdate(data) {
-      return hasExactFields(data, ['uid', 'customerName', 'customerEmail', 'subject', 'category', 'priority', 'status', 'createdAt', 'updatedAt', 'lastMessageAt', 'lastMessageBy']) &&
-             data.diff(resource.data).affectedKeys().hasOnly(['status', 'priority', 'updatedAt', 'lastMessageAt', 'lastMessageBy']) &&
+      return data.diff(resource.data).affectedKeys().hasOnly(['status', 'priority', 'updatedAt', 'lastMessageAt', 'lastMessageBy', 'needsAdminAlert']) &&
              data.status in ['open', 'in_progress', 'resolved', 'closed'] &&
              data.priority in ['low', 'normal', 'high'] &&
              data.lastMessageBy in ['client', 'admin'] &&
              data.updatedAt == request.time &&
-             data.lastMessageAt is timestamp;
+             data.lastMessageAt is timestamp &&
+             (!('needsAdminAlert' in data.diff(resource.data).affectedKeys()) || data.needsAdminAlert is bool);
     }
 
     function isValidTicketOwnerUpdate(data) {
-      return hasExactFields(data, ['uid', 'customerName', 'customerEmail', 'subject', 'category', 'priority', 'status', 'createdAt', 'updatedAt', 'lastMessageAt', 'lastMessageBy']) &&
-             data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'lastMessageAt', 'lastMessageBy']) &&
+      return data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'lastMessageAt', 'lastMessageBy', 'needsAdminAlert']) &&
              data.status in ['open', 'closed'] &&
-             data.lastMessageBy == 'client' &&
              data.updatedAt == request.time &&
-             data.lastMessageAt == request.time;
+             (!('lastMessageAt' in data.diff(resource.data).affectedKeys()) || data.lastMessageAt == request.time) &&
+             (!('lastMessageBy' in data.diff(resource.data).affectedKeys()) || data.lastMessageBy == 'client') &&
+             (!('needsAdminAlert' in data.diff(resource.data).affectedKeys()) || data.needsAdminAlert == true);
     }
 
     function isValidTicketMessage(data) {
@@ -555,7 +561,7 @@ service cloud.firestore {
         allow read: if isAdmin() || isTicketOwner(ticketId);
         allow create: if isValidTicketMessage(request.resource.data) &&
                          ((isAdmin() && request.resource.data.senderRole == 'admin') ||
-                          (isEmailVerified() && isTicketOwner(ticketId) && request.resource.data.senderRole == 'client'));
+                          (isEmailVerified() && isTicketOwnerAfter(ticketId) && request.resource.data.senderRole == 'client'));
         allow update, delete: if false;
       }
     }

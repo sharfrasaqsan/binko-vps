@@ -83,15 +83,18 @@ async function sendTelegramMessage(botToken, chatId, text) {
   }
 }
 
-async function main() {
-  const botToken = requireEnv("TELEGRAM_BOT_TOKEN");
-  const chatId = requireEnv("TELEGRAM_CHAT_ID");
-  const credentialsPath = requireEnv("GOOGLE_APPLICATION_CREDENTIALS");
-
-  const db = initFirestore(credentialsPath);
+export async function processTicketAlerts({
+  db,
+  botToken,
+  chatId,
+  dryRun = false,
+  sendMessage = sendTelegramMessage,
+  serverTimestamp = () => FieldValue.serverTimestamp(),
+  log = console,
+}) {
   const snap = await db
     .collection("tickets")
-    .where("lastMessageBy", "==", "client")
+    .where("needsAdminAlert", "==", true)
     .get();
 
   let sent = 0;
@@ -106,9 +109,16 @@ async function main() {
       continue;
     }
 
-    const alertRef = db.collection("ticketAlerts").doc(docSnap.id);
-    const alertSnap = await alertRef.get();
-    if (alertSnap.exists && alertSnap.get("telegramNotifiedKey") === alertKey) {
+    if (ticket?.telegramNotifiedKey === alertKey) {
+      if (!dryRun) {
+        await db.runTransaction(async (tx) => {
+          const freshSnap = await tx.get(docSnap.ref);
+          if (!freshSnap.exists) return;
+          if (buildTicketAlertKey(freshSnap.data()) === alertKey) {
+            tx.update(docSnap.ref, { needsAdminAlert: false });
+          }
+        });
+      }
       skipped += 1;
       continue;
     }
@@ -122,23 +132,46 @@ async function main() {
       const latestMessage = msgSnap.docs[0]?.data() ?? null;
       const text = formatTicketAlertText(ticket, docSnap.id, latestMessage);
 
-      if (DRY_RUN) {
-        console.log(`[dry-run] Would send ticket alert for ${docSnap.id}:\n${text}\n`);
+      if (dryRun) {
+        log.log(`[dry-run] Would send ticket alert for ${docSnap.id}:\n${text}\n`);
       } else {
-        await sendTelegramMessage(botToken, chatId, text);
-        await alertRef.set({
-          telegramNotifiedKey: alertKey,
-          telegramNotifiedAt: FieldValue.serverTimestamp(),
+        await sendMessage(botToken, chatId, text);
+        await db.runTransaction(async (tx) => {
+          const freshSnap = await tx.get(docSnap.ref);
+          if (!freshSnap.exists) return;
+          if (buildTicketAlertKey(freshSnap.data()) === alertKey) {
+            tx.update(docSnap.ref, {
+              telegramNotifiedKey: alertKey,
+              telegramNotifiedAt: serverTimestamp(),
+              needsAdminAlert: false,
+            });
+          }
         });
-        console.log(`Sent ticket alert for tickets/${docSnap.id}`);
+        log.log(`Sent ticket alert for tickets/${docSnap.id}`);
       }
       sent += 1;
     } catch (err) {
       failed += 1;
       const msg = err instanceof Error ? err.message : String(err);
-      console.error(`Failed ticket alert for tickets/${docSnap.id}: ${msg}`);
+      log.error(`Failed ticket alert for tickets/${docSnap.id}: ${msg}`);
     }
   }
+
+  return { sent, skipped, failed };
+}
+
+async function main() {
+  const botToken = requireEnv("TELEGRAM_BOT_TOKEN");
+  const chatId = requireEnv("TELEGRAM_CHAT_ID");
+  const credentialsPath = requireEnv("GOOGLE_APPLICATION_CREDENTIALS");
+
+  const db = initFirestore(credentialsPath);
+  const { sent, skipped, failed } = await processTicketAlerts({
+    db,
+    botToken,
+    chatId,
+    dryRun: DRY_RUN,
+  });
 
   console.log(
     `Done. sent=${sent} skipped=${skipped} failed=${failed}${
