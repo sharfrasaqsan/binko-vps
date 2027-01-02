@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import {
   collection,
   doc,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -58,7 +59,11 @@ function AdminTicketsContent({
   useEffect(() => {
     const db = getFirebaseDb();
     const unsub = onSnapshot(
-      query(collection(db, "tickets"), orderBy("lastMessageAt", "desc")),
+      query(
+        collection(db, "tickets"),
+        orderBy("lastMessageAt", "desc"),
+        limit(200)
+      ),
       (snap) => {
         setError(null);
         const list = snap.docs.map((d) => ({

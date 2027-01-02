@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { getFirebaseAuth, hasFirebaseConfig } from "@/lib/firebase";
+import { AdminAuthContext } from "@/components/admin/AdminAuthProvider";
 
 export function useAdminAuth() {
+  const shared = useContext(AdminAuthContext);
   const router = useRouter();
   const configured = hasFirebaseConfig();
 
@@ -14,7 +16,7 @@ export function useAdminAuth() {
   const [authLoading, setAuthLoading] = useState(configured);
 
   useEffect(() => {
-    if (!configured) return;
+    if (shared !== null || !configured) return;
     const auth = getFirebaseAuth();
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       if (!nextUser) {
@@ -37,12 +39,16 @@ export function useAdminAuth() {
       }
     });
     return () => unsubscribe();
-  }, [configured, router]);
+  }, [shared, configured, router]);
 
   async function logout() {
     const auth = getFirebaseAuth();
     await signOut(auth);
     router.replace("/login");
+  }
+
+  if (shared !== null) {
+    return shared;
   }
 
   return { configured, user, isAdmin, authLoading, logout };

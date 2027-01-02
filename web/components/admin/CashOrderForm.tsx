@@ -6,7 +6,6 @@ import {
   doc,
   getDocs,
   limit,
-  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -52,16 +51,19 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
   const [selectedPlanId, setSelectedPlanId] = useState<string>("");
   const [months, setMonths] = useState<1 | 2 | 3>(1);
   const [devices, setDevices] = useState<1 | 2 | 3>(2);
-  const [isPersonal, setIsPersonal] = useState(false);
+  const [isPersonalOverride, setIsPersonalOverride] = useState<boolean | null>(
+    null
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const db = getFirebaseDb();
+    let cancelled = false;
 
-    const unsubUsers = onSnapshot(
-      query(collection(db, "users"), limit(500)),
-      (snap) => {
+    getDocs(query(collection(db, "users"), limit(500)))
+      .then((snap) => {
+        if (cancelled) return;
         const map: Record<
           string,
           { name?: string; phone?: string; isPersonal?: boolean }
@@ -75,16 +77,16 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
         }
         setUsersMap(map);
         setLoading(false);
-      },
-      () => {
+      })
+      .catch(() => {
+        if (cancelled) return;
         setError("Could not load users.");
         setLoading(false);
-      }
-    );
+      });
 
-    const unsubClients = onSnapshot(
-      query(collection(db, "clients"), limit(500)),
-      (snap) => {
+    getDocs(query(collection(db, "clients"), limit(500)))
+      .then((snap) => {
+        if (cancelled) return;
         setNowMs(Date.now());
         setClients(
           snap.docs.map((d) => ({
@@ -92,11 +94,12 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
             ...(d.data() as Omit<AdminClientDoc, "id">),
           }))
         );
-      }
-    );
+      })
+      .catch(() => {});
 
     getDocs(collection(db, "plans"))
       .then((snap) => {
+        if (cancelled) return;
         const list: PlanDoc[] = snap.docs
           .map((d) => {
             const data = d.data();
@@ -127,6 +130,7 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
 
     getDocs(collection(db, "inbounds"))
       .then((snap) => {
+        if (cancelled) return;
         const list: InboundDoc[] = snap.docs
           .map((d) => {
             const data = d.data();
@@ -155,8 +159,7 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
       .catch(() => {});
 
     return () => {
-      unsubUsers();
-      unsubClients();
+      cancelled = true;
     };
   }, []);
 
@@ -225,14 +228,11 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
       ? selectedClientRecord.inboundId
       : selectedInboundId;
 
-  useEffect(() => {
-    const cleanUid = selectedUid.trim();
-    if (cleanUid) {
-      setIsPersonal(usersMap[cleanUid]?.isPersonal === true);
-    } else {
-      setIsPersonal(false);
-    }
-  }, [selectedUid, usersMap]);
+  const cleanSelectedUid = selectedUid.trim();
+  const isPersonal =
+    isPersonalOverride ??
+    (Boolean(cleanSelectedUid) &&
+      usersMap[cleanSelectedUid]?.isPersonal === true);
 
   const selectedPlan = plans.find((p) => p.id === effectivePlanId) ?? null;
   const total = computeOrderTotal(selectedPlan, months, effectiveDevices);
@@ -467,7 +467,7 @@ export function CashOrderForm({ onClose, onSuccess }: CashOrderFormProps) {
             <input
               type="checkbox"
               checked={isPersonal}
-              onChange={(e) => setIsPersonal(e.target.checked)}
+              onChange={(e) => setIsPersonalOverride(e.target.checked)}
               className="h-4 w-4 rounded border-border accent-brand"
             />
             <span>Personal / Free (Rs 0 — exclude from revenue)</span>

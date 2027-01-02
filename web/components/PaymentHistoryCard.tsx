@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   collection,
-  onSnapshot,
+  getDocs,
+  limit,
   query,
   where,
   type Timestamp,
@@ -47,14 +48,16 @@ export function PaymentHistoryCard({ user }: PaymentHistoryCardProps) {
 
   useEffect(() => {
     const db = getFirebaseDb();
+    let cancelled = false;
     const q = query(
       collection(db, "orderHistory"),
-      where("uid", "==", user.uid)
+      where("uid", "==", user.uid),
+      limit(100)
     );
 
-    const unsubscribe = onSnapshot(
-      q,
-      (snap) => {
+    getDocs(q)
+      .then((snap) => {
+        if (cancelled) return;
         setError(null);
         const list: PaymentHistoryItem[] = snap.docs
           .map((d) => ({
@@ -68,14 +71,16 @@ export function PaymentHistoryCard({ user }: PaymentHistoryCardProps) {
           );
         setItems(list);
         setLoading(false);
-      },
-      () => {
+      })
+      .catch(() => {
+        if (cancelled) return;
         setError("Could not load payment history.");
         setLoading(false);
-      }
-    );
+      });
 
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+    };
   }, [user.uid]);
 
   return (
