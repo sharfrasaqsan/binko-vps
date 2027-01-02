@@ -10,7 +10,10 @@ import {
   type Timestamp,
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
-import { formatPlanName } from "@/components/plans/types";
+import {
+  formatConnectionsLabel,
+  formatPlanName,
+} from "@/components/plans/types";
 
 interface PaymentHistoryItem {
   id: string;
@@ -107,8 +110,7 @@ export function PaymentHistoryCard({ user }: PaymentHistoryCardProps) {
                         months * 30
                       } days)`
                     : null;
-                const connText =
-                  item.devices === 2 ? "2 connections" : "1 connection";
+                const connText = formatConnectionsLabel(item.devices);
                 const details = [durationText, connText]
                   .filter(Boolean)
                   .join(" · ");

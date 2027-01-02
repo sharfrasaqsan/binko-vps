@@ -31,6 +31,11 @@ export function TurnstileWidget({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
+  const onTokenRef = useRef(onToken);
+
+  useEffect(() => {
+    onTokenRef.current = onToken;
+  }, [onToken]);
 
   useEffect(() => {
     if (!SITE_KEY || !containerRef.current) return;
@@ -43,9 +48,9 @@ export function TurnstileWidget({
       }
       widgetIdRef.current = window.turnstile.render(containerRef.current, {
         sitekey: SITE_KEY,
-        callback: (t) => onToken(t),
-        "expired-callback": () => onToken(null),
-        "error-callback": () => onToken(null),
+        callback: (t) => onTokenRef.current(t),
+        "expired-callback": () => onTokenRef.current(null),
+        "error-callback": () => onTokenRef.current(null),
       });
     }
 
@@ -76,7 +81,7 @@ export function TurnstileWidget({
         widgetIdRef.current = null;
       }
     };
-  }, [onToken]);
+  }, []);
 
   if (!SITE_KEY) return null;
 

@@ -117,12 +117,6 @@ export function SetupGuides() {
                   {step.body}
                 </p>
 
-                {step.checkLabel && (
-                  <p className="border-l-2 border-amber bg-amber-soft/50 px-2.5 py-1 text-[11px] font-medium text-amber-text">
-                    {content.checkBadgeLabel}: {step.checkLabel}
-                  </p>
-                )}
-
                 {step.link && (
                   <div className="pt-1">
                     <a

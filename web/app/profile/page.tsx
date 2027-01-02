@@ -28,15 +28,22 @@ import { ChangePasswordCard } from "@/components/ChangePasswordCard";
 import { PageLoadingSpinner } from "@/components/LoadingSkeleton";
 import { PaymentHistoryCard } from "@/components/PaymentHistoryCard";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { formatPlanName } from "@/components/plans/types";
+import {
+  formatConnectionsLabel,
+  formatPlanName,
+} from "@/components/plans/types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface ClientPlanSnapshot {
+  id: string;
+  xuiName?: string;
   planId?: string;
+  limit?: number;
   devices?: number;
   expiry?: number;
   periodStart?: number;
+  serverMissing?: boolean;
 }
 
 function formatDateMs(ms: number | undefined): string {
@@ -76,7 +83,7 @@ export default function ProfilePage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
 
-  const [clientDoc, setClientDoc] = useState<ClientPlanSnapshot | null>(null);
+  const [clientDocs, setClientDocs] = useState<ClientPlanSnapshot[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
@@ -131,18 +138,35 @@ export default function ProfilePage() {
     let legacyDoc: ClientPlanSnapshot | null = null;
     let queryDocs: ClientPlanSnapshot[] = [];
 
-    function pickBestClient() {
-      const list = [...queryDocs];
-      if (legacyDoc && !list.length) list.push(legacyDoc);
-      setClientDoc(list[0] ?? null);
+    function syncClientDocs() {
+      const byId = new Map<string, ClientPlanSnapshot>();
+      for (const d of queryDocs) {
+        if (d.serverMissing !== true) {
+          byId.set(d.id, d);
+        }
+      }
+      if (
+        legacyDoc &&
+        legacyDoc.serverMissing !== true &&
+        !byId.has(legacyDoc.id)
+      ) {
+        byId.set(legacyDoc.id, legacyDoc);
+      }
+      const sorted = Array.from(byId.values()).sort((a, b) =>
+        (a.xuiName || a.id).localeCompare(b.xuiName || b.id)
+      );
+      setClientDocs(sorted);
     }
 
     const unsubClientQuery = onSnapshot(
       query(collection(db, "clients"), where("uid", "==", user.uid)),
       (snap) => {
         setNowMs(Date.now());
-        queryDocs = snap.docs.map((d) => d.data() as ClientPlanSnapshot);
-        pickBestClient();
+        queryDocs = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<ClientPlanSnapshot, "id">),
+        }));
+        syncClientDocs();
       },
       () => {
         setLoadError("Could not load subscription details.");
@@ -153,8 +177,13 @@ export default function ProfilePage() {
       doc(db, "clients", user.uid),
       (snap) => {
         setNowMs(Date.now());
-        legacyDoc = snap.exists() ? (snap.data() as ClientPlanSnapshot) : null;
-        pickBestClient();
+        legacyDoc = snap.exists()
+          ? {
+              id: snap.id,
+              ...(snap.data() as Omit<ClientPlanSnapshot, "id">),
+            }
+          : null;
+        syncClientDocs();
       },
       () => {
         // Ignore legacy fallback error when query succeeds
@@ -220,12 +249,6 @@ export default function ProfilePage() {
   if (!configured || authLoading || !user) {
     return <PageLoadingSpinner label="Loading profile..." />;
   }
-
-  const nextResetLabel = computeNextResetLabel(
-    clientDoc?.periodStart,
-    clientDoc?.expiry,
-    nowMs
-  );
 
   return (
     <AppShell
@@ -350,33 +373,60 @@ export default function ProfilePage() {
           </div>
 
           <div className="md:col-span-8">
-            {clientDoc ? (
-              <dl className="grid grid-cols-2 gap-4 text-xs sm:grid-cols-4">
-                <div>
-                  <dt className="text-muted">Plan</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {formatPlanName(clientDoc.planId)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Connections</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {clientDoc.devices === 2 ? "2 connections" : "1 connection"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Plan ends on</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {formatDateMs(clientDoc.expiry)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Next data reset</dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">
-                    {nextResetLabel ?? "—"}
-                  </dd>
-                </div>
-              </dl>
+            {clientDocs.length > 0 ? (
+              <div className="divide-y divide-border">
+                {clientDocs.map((conn, idx) => {
+                  const limitGb =
+                    typeof conn.limit === "number"
+                      ? conn.limit === 0
+                        ? 0
+                        : Math.round(conn.limit / 1024 ** 3)
+                      : undefined;
+                  const nextReset = computeNextResetLabel(
+                    conn.periodStart,
+                    conn.expiry,
+                    nowMs
+                  );
+                  return (
+                    <div
+                      key={conn.id}
+                      className="py-4 first:pt-0 last:pb-0"
+                    >
+                      {clientDocs.length > 1 && (
+                        <p className="mb-2 font-mono text-[11px] font-medium text-muted">
+                          {conn.xuiName || `Connection ${idx + 1}`}
+                        </p>
+                      )}
+                      <dl className="grid grid-cols-2 gap-4 text-xs sm:grid-cols-4">
+                        <div>
+                          <dt className="text-muted">Plan</dt>
+                          <dd className="mt-0.5 font-semibold text-foreground">
+                            {formatPlanName(conn.planId, limitGb)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted">Connections</dt>
+                          <dd className="mt-0.5 font-semibold text-foreground">
+                            {formatConnectionsLabel(conn.devices)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted">Plan ends on</dt>
+                          <dd className="mt-0.5 font-semibold text-foreground">
+                            {formatDateMs(conn.expiry)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted">Next data reset</dt>
+                          <dd className="mt-0.5 font-semibold text-foreground">
+                            {nextReset ?? "—"}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+                  );
+                })}
+              </div>
             ) : (
               <p className="text-xs text-muted">
                 No active plan yet. Choose a plan to get started.

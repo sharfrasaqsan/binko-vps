@@ -29,7 +29,11 @@ import {
   type AdminOrderDoc,
   type TicketDoc,
 } from "@/components/admin/types";
-import { formatPlanName, type PlanDoc } from "@/components/plans/types";
+import {
+  formatConnectionsLabel,
+  formatPlanName,
+  type PlanDoc,
+} from "@/components/plans/types";
 
 const BYTES_PER_GB = 1024 ** 3;
 
@@ -568,13 +572,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
               <div>
                 <dt className="text-muted">Connections</dt>
                 <dd className="mt-1 font-semibold text-foreground">
-                  {client.devices === 0
-                    ? "Unlimited"
-                    : `${client.devices === 3 ? 3 : client.devices === 2 ? 2 : 1} connection${
-                        (client.devices === 3 ? 3 : client.devices === 2 ? 2 : 1) === 1
-                          ? ""
-                          : "s"
-                      }`}
+                  {formatConnectionsLabel(client.devices)}
                 </dd>
               </div>
               <div>
@@ -826,11 +824,7 @@ function AdminClientProfileContent({ uid }: { uid: string }) {
                         <p className="text-muted">
                           {item.months ?? "—"}{" "}
                           {item.months === 1 ? "month" : "months"} ·{" "}
-                          {item.devices === 3
-                            ? "3 connections"
-                            : item.devices === 2
-                            ? "2 connections"
-                            : "1 connection"}
+                          {formatConnectionsLabel(item.devices)}
                         </p>
                         <p className="text-[11px] text-muted">
                           {formatAdminDate(item.completedAt ?? item.createdAt)}

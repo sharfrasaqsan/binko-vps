@@ -55,6 +55,7 @@ export async function POST(request: Request) {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: form.toString(),
+        signal: AbortSignal.timeout(8_000),
       }
     );
     const data = (await res.json()) as { success?: boolean };

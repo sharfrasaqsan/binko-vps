@@ -109,4 +109,99 @@ describe("processExpiryNotifications", () => {
     assert.equal(r3.sent, 1);
     assert.equal(sentPayloads.length, 2);
   });
+
+  it("caches pushTokens per user per run and invalidates cache on dead FCM token", async () => {
+    const now = 1_700_000_000_000;
+    const expiry = now + 2 * DAY_MS; // 3d stage
+    const store = {
+      clients: {
+        c1: { uid: "u1", xuiName: "alice-1", paidUntil: expiry },
+        c2: { uid: "u1", xuiName: "alice-2", paidUntil: expiry },
+      },
+      pushTokens: {
+        u1: { uid: "u1", token: "fcm_token_example_1234567890" },
+      },
+    };
+
+    let tokenReads = 0;
+    const makeDocRef = (col, id) => ({
+      id,
+      async get() {
+        if (col === "pushTokens") tokenReads += 1;
+        const d = store[col]?.[id];
+        return { exists: Boolean(d), data: () => d };
+      },
+      async set(data, opts = {}) {
+        store[col][id] = opts.merge
+          ? { ...(store[col][id] || {}), ...data }
+          : data;
+      },
+      async delete() {
+        delete store[col][id];
+      },
+    });
+
+    const db = {
+      collection(col) {
+        return {
+          doc: (id) => makeDocRef(col, id),
+          async get() {
+            const entries = Object.entries(store[col] || {});
+            return {
+              docs: entries.map(([id, d]) => ({
+                id,
+                ref: makeDocRef(col, id),
+                data: () => d,
+              })),
+            };
+          },
+        };
+      },
+    };
+
+    // Case 1: healthy token -> 1 token read, 2 sends for 2 connections
+    let sendCalls = 0;
+    const silentLog = { log() {}, warn() {} };
+    const rOk = await processExpiryNotifications({
+      db,
+      messaging: {
+        async send() {
+          sendCalls += 1;
+          return `msg-${sendCalls}`;
+        },
+      },
+      now,
+      log: silentLog,
+    });
+    assert.equal(tokenReads, 1);
+    assert.equal(sendCalls, 2);
+    assert.equal(rOk.sent, 2);
+
+    // Case 2: new expiry cycle where token is unregistered -> 1 token read, 1 send attempt, 2nd skipped
+    const nextExpiry = now + 12 * 3600 * 1000; // 1d stage
+    store.clients.c1.paidUntil = nextExpiry;
+    store.clients.c2.paidUntil = nextExpiry;
+    tokenReads = 0;
+    sendCalls = 0;
+
+    const rDead = await processExpiryNotifications({
+      db,
+      messaging: {
+        async send() {
+          sendCalls += 1;
+          const err = new Error("NotRegistered");
+          err.code = "messaging/registration-token-not-registered";
+          throw err;
+        },
+      },
+      now,
+      log: silentLog,
+    });
+
+    assert.equal(tokenReads, 1);
+    assert.equal(sendCalls, 1);
+    assert.equal(rDead.failed, 1);
+    assert.equal(rDead.skipped, 1);
+    assert.equal(store.pushTokens.u1, undefined);
+  });
 });

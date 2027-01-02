@@ -6,6 +6,7 @@ import { collection, doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
 import {
   computeOrderTotal,
+  formatConnectionsLabel,
   formatPlanCopy,
   type OrderDoc,
   type PlanDoc,
@@ -309,7 +310,7 @@ export function PaymentAndUpload({
               <div className="text-right">
                 <p className="font-medium text-foreground">
                   {formatPlanCopy(selectedPlan.gb, months).headline} ·{" "}
-                  {devices === 2 ? "2 connections" : "1 connection (IP)"}
+                  {formatConnectionsLabel(devices)}
                 </p>
                 {formatPlanCopy(selectedPlan.gb, months).subline && (
                   <p className="text-xs text-muted">

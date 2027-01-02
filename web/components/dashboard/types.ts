@@ -102,7 +102,7 @@ export function buildTimelinePeriods(params: {
 
   const totalPeriods = Math.max(
     1,
-    Math.round((expiry - periodStart) / PERIOD_MS)
+    Math.ceil((expiry - periodStart - 60_000) / PERIOD_MS)
   );
   const currentIdx =
     nowMs !== null && nowMs > periodStart

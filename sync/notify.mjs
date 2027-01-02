@@ -55,6 +55,7 @@ export async function processExpiryNotifications({
   const docs = Array.isArray(clientDocs)
     ? clientDocs
     : (await db.collection("clients").get()).docs;
+  const tokenCache = new Map();
   let sent = 0;
   let skipped = 0;
   let failed = 0;
@@ -98,9 +99,19 @@ export async function processExpiryNotifications({
 
     const ownerUid =
       (typeof data.uid === "string" && data.uid.trim()) || docSnap.id;
-    const tokenSnap = await db.collection("pushTokens").doc(ownerUid).get();
-    const token = tokenSnap.exists ? tokenSnap.data()?.token : null;
-    if (typeof token !== "string" || !token.trim()) {
+    let token;
+    if (tokenCache.has(ownerUid)) {
+      token = tokenCache.get(ownerUid);
+    } else {
+      const tokenSnap = await db.collection("pushTokens").doc(ownerUid).get();
+      const rawToken = tokenSnap.exists ? tokenSnap.data()?.token : null;
+      token =
+        typeof rawToken === "string" && rawToken.trim()
+          ? rawToken.trim()
+          : null;
+      tokenCache.set(ownerUid, token);
+    }
+    if (!token) {
       skipped += 1;
       continue;
     }
@@ -119,7 +130,7 @@ export async function processExpiryNotifications({
 
     try {
       await messaging.send({
-        token: token.trim(),
+        token,
         notification: msg,
         webpush: { fcmOptions: { link: "/" } },
       });
@@ -135,6 +146,7 @@ export async function processExpiryNotifications({
       failed += 1;
       const code = err?.code || err?.errorInfo?.code || "";
       if (code === "messaging/registration-token-not-registered") {
+        tokenCache.set(ownerUid, null);
         await db.collection("pushTokens").doc(ownerUid).delete().catch(() => {});
       }
       const errMsg = err instanceof Error ? err.message : String(err);

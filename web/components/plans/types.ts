@@ -103,6 +103,14 @@ export function formatPlanName(planId: string | undefined, gb?: number): string 
   return planId ?? "Plan";
 }
 
+export function formatConnectionsLabel(devices?: number): string {
+  if (devices === 0) return "Unlimited connections";
+  if (typeof devices === "number" && Number.isInteger(devices) && devices > 1) {
+    return `${devices} connections`;
+  }
+  return "1 connection";
+}
+
 export function formatOrderSummary(
   planId: string | undefined,
   months: number | undefined,
@@ -110,12 +118,7 @@ export function formatOrderSummary(
   gb?: number
 ): string {
   const resolvedGb = typeof gb === "number" ? gb : inferPlanGb(planId);
-  const connText =
-    devices === 3
-      ? "3 connections"
-      : devices === 2
-      ? "2 connections"
-      : "1 connection";
+  const connText = formatConnectionsLabel(devices);
 
   if (typeof resolvedGb === "number" && typeof months === "number" && months >= 1) {
     const copy = formatPlanCopy(resolvedGb, months);

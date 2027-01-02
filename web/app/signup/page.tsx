@@ -463,10 +463,10 @@ export default function SignUpPage() {
                 <p>
                   Data allowances reset every 30 days during an active plan, and
                   unused data expires at each reset. Existing connections keep
-                  their selected server, plan, and connection limit (1 or 2
-                  simultaneous IPs) until expiry; separate new connections can
-                  be ordered independently at any time. P2P / Torrent traffic is
-                  restricted.
+                  their selected server, plan, and simultaneous connection limit
+                  (1, 2 by default, or 3 depending on the order) until expiry;
+                  separate new connections can be ordered independently at any
+                  time. P2P / Torrent traffic is restricted.
                 </p>
               </section>
 

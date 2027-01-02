@@ -84,12 +84,16 @@ function AdminAccountDetail({ uid }: { uid: string }) {
         }
         markReady("user");
       },
-      () => markReady("user")
+      () => {
+        setNowMs(Date.now());
+        markReady("user");
+      }
     );
 
     const unsubClients = onSnapshot(
       query(collection(db, "clients"), where("uid", "==", uid), limit(20)),
       (snap) => {
+        setNowMs(Date.now());
         setConnections(
           snap.docs.map((d) => ({
             id: d.id,
@@ -98,7 +102,10 @@ function AdminAccountDetail({ uid }: { uid: string }) {
         );
         markReady("clients");
       },
-      () => markReady("clients")
+      () => {
+        setNowMs(Date.now());
+        markReady("clients");
+      }
     );
 
     const unsubOrders = onSnapshot(

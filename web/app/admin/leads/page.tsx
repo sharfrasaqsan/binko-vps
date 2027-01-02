@@ -26,7 +26,10 @@ import {
 } from "@/components/admin/types";
 import { ListSkeleton } from "@/components/LoadingSkeleton";
 import { PaginationControls } from "@/components/PaginationControls";
-import { formatPlanName } from "@/components/plans/types";
+import {
+  formatConnectionsLabel,
+  formatPlanName,
+} from "@/components/plans/types";
 
 type PipelineStage = "new" | "purchased" | "approved" | "won" | "lost";
 
@@ -321,9 +324,7 @@ function AdminLeadsContent() {
         uid;
 
       const planNote = c?.planId
-        ? `${formatPlanName(c.planId)} · ${
-            c.devices === 2 ? "2 connections" : "1 connection"
-          }`
+        ? `${formatPlanName(c.planId)} · ${formatConnectionsLabel(c.devices)}`
         : o?.planId
         ? `Order (${o.status}): ${formatPlanName(o.planId)}`
         : "Signed up · no order yet";

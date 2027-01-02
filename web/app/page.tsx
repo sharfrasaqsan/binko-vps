@@ -25,7 +25,11 @@ import {
   OrderStatusCard,
   shouldShowClosedOrder,
 } from "@/components/plans/OrderStatusCard";
-import { formatPlanName, type OrderDoc } from "@/components/plans/types";
+import {
+  formatConnectionsLabel,
+  formatPlanName,
+  type OrderDoc,
+} from "@/components/plans/types";
 import { DashboardAlerts } from "@/components/dashboard/DashboardAlerts";
 import { DashboardHero } from "@/components/dashboard/DashboardHero";
 import { PeriodTimeline } from "@/components/dashboard/PeriodTimeline";
@@ -383,15 +387,7 @@ export default function DashboardPage() {
     subtitleParts.push(formatPlanName(record.planId, limitGb));
   }
   if (typeof record?.devices === "number") {
-    subtitleParts.push(
-      record.devices === 0
-        ? "Unlimited connections"
-        : record.devices === 3
-        ? "3 connections"
-        : record.devices === 2
-        ? "2 connections"
-        : "1 connection"
-    );
+    subtitleParts.push(formatConnectionsLabel(record.devices));
   }
   const headerSubtitle =
     subtitleParts.length > 0 ? subtitleParts.join(" · ") : "Data usage";

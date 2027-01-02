@@ -4,7 +4,6 @@ export type GuidePlatform = "android" | "windows";
 export interface GuideStep {
   title: string;
   body: string;
-  checkLabel?: string;
   link?: { label: string; href: string };
   imageSrc: string;
   imageAlt: string;
@@ -22,7 +21,6 @@ export interface GuideLangContent {
   placeholderLabel: string;
   tapToEnlargeLabel: string;
   closeLabel: string;
-  checkBadgeLabel: string;
   usingBinkoTitle: string;
   usingBinkoItems: GuideFaqItem[];
   troubleshootingTitle: string;
@@ -47,7 +45,6 @@ export const GUIDE_CONTENT: Record<GuideLang, GuideLangContent> = {
     placeholderLabel: "Screenshot not added yet",
     tapToEnlargeLabel: "Tap to enlarge",
     closeLabel: "Close",
-    checkBadgeLabel: "Verify exact button name in NetMod",
     usingBinkoTitle: "Using Binko",
     usingBinkoItems: [
       {
@@ -96,7 +93,7 @@ export const GUIDE_CONTENT: Record<GuideLang, GuideLangContent> = {
       {
         title: "Connection limit reached",
         detail:
-          "Your plan allows 1 or 2 simultaneous connections. Disconnect from another device before connecting a new one.",
+          "Each connection allows 1, 2, or 3 simultaneous connections depending on your order. Disconnect from another device before connecting a new one.",
       },
     ],
     platforms: {
@@ -123,21 +120,18 @@ export const GUIDE_CONTENT: Record<GuideLang, GuideLangContent> = {
           {
             title: "Import from clipboard or scan QR",
             body: "Open NetMod, open the add/import menu, and choose clipboard import or QR scan.",
-            checkLabel: "Confirm exact '+' / import menu label in your NetMod version.",
             imageSrc: "/guide/android-3.png",
             imageAlt: "Import Binko link or scan QR in NetMod Android",
           },
           {
             title: "Select the imported profile",
             body: "Tap the newly added Binko profile in your NetMod profile list.",
-            checkLabel: "Confirm profile selection layout in your NetMod version.",
             imageSrc: "/guide/android-4.png",
             imageAlt: "Select imported Binko profile in NetMod Android",
           },
           {
             title: "Connect",
             body: "Start the connection in NetMod and accept the Android VPN permission prompt if asked.",
-            checkLabel: "Confirm Connect / Start toggle label in your NetMod version.",
             imageSrc: "/guide/android-5.png",
             imageAlt: "Connect VPN in NetMod Android",
           },
@@ -173,21 +167,18 @@ export const GUIDE_CONTENT: Record<GuideLang, GuideLangContent> = {
           {
             title: "Import from clipboard",
             body: "Open NetMod on Windows, open the add/import menu, and import your link from the clipboard.",
-            checkLabel: "Confirm exact Add / Import button label in NetMod Windows.",
             imageSrc: "/guide/windows-3.png",
             imageAlt: "Import link from clipboard in NetMod Windows",
           },
           {
             title: "Select the imported profile",
             body: "Choose the imported Binko profile in NetMod.",
-            checkLabel: "Confirm profile list selection in NetMod Windows.",
             imageSrc: "/guide/windows-4.png",
             imageAlt: "Select imported profile in NetMod Windows",
           },
           {
             title: "Connect",
             body: "Start the connection in NetMod and allow Windows Firewall access if prompted.",
-            checkLabel: "Confirm Connect / Start button label in NetMod Windows.",
             imageSrc: "/guide/windows-5.png",
             imageAlt: "Connect in NetMod Windows",
           },
@@ -210,7 +201,6 @@ export const GUIDE_CONTENT: Record<GuideLang, GuideLangContent> = {
     placeholderLabel: "திரைப்படம் (Screenshot) இன்னும் சேர்க்கப்படவில்லை",
     tapToEnlargeLabel: "பெரிதாக்க தட்டவும்",
     closeLabel: "மூடு",
-    checkBadgeLabel: "NetMod-இல் பொத்தானின் பெயரைச் சரிபார்க்கவும்",
     usingBinkoTitle: "Binko பயன்பாடு",
     usingBinkoItems: [
       {
@@ -259,7 +249,7 @@ export const GUIDE_CONTENT: Record<GuideLang, GuideLangContent> = {
       {
         title: "இணைப்பு வரம்பு முடிந்தது (Connection limit)",
         detail:
-          "உங்கள் திட்டம் 1 அல்லது 2 இணைப்புகளை மட்டுமே அனுமதிக்கிறது. புதிய சாதனத்தை இணைக்கும் முன் மற்ற சாதனத்தில் துண்டிக்கவும்.",
+          "உங்கள் ஆர்டரைப் பொறுத்து ஒரு இணைப்பில் ஒரே நேரத்தில் 1, 2 அல்லது 3 சாதனங்கள் மட்டுமே அனுமதிக்கப்படும். புதிய சாதனத்தை இணைக்கும் முன் மற்ற சாதனத்தில் துண்டிக்கவும்.",
       },
     ],
     platforms: {
@@ -286,21 +276,18 @@ export const GUIDE_CONTENT: Record<GuideLang, GuideLangContent> = {
           {
             title: "Clipboard அல்லது QR மூலம் import செய்யவும்",
             body: "NetMod திறந்து சேர்க்கும்/import மெனுவில் clipboard அல்லது QR scan-ஐத் தேர்ந்தெடுக்கவும்.",
-            checkLabel: "உங்கள் NetMod பதிப்பில் '+' / import பொத்தான் பெயரைச் சரிபார்க்கவும்.",
             imageSrc: "/guide/android-3.png",
             imageAlt: "NetMod Android-இல் import செய்தல்",
           },
           {
             title: "சேர்த்த சுயவிவரத்தைத் தேர்ந்தெடுக்கவும்",
             body: "பட்டியலில் உள்ள புதிய Binko சுயவிவரத்தைத் (profile) தட்டவும்.",
-            checkLabel: "NetMod பதிப்பில் சுயவிவரப் பட்டியல் அமைப்பைச் சரிபார்க்கவும்.",
             imageSrc: "/guide/android-4.png",
             imageAlt: "NetMod Android-இல் Binko சுயவிவரத் தேர்வு",
           },
           {
             title: "இணைக்கவும் (Connect)",
             body: "NetMod-இல் இணைப்பைத் தொடங்கி, Android VPN அனுமதி கேட்டால் ஏற்கவும்.",
-            checkLabel: "NetMod பதிப்பில் Connect / Start பொத்தான் பெயரைச் சரிபார்க்கவும்.",
             imageSrc: "/guide/android-5.png",
             imageAlt: "NetMod Android-இல் VPN இணைப்பு",
           },
@@ -336,21 +323,18 @@ export const GUIDE_CONTENT: Record<GuideLang, GuideLangContent> = {
           {
             title: "Clipboard-இல் இருந்து import செய்யவும்",
             body: "NetMod Windows-இல் சேர்க்கும்/import மெனுவைத் திறந்து clipboard-இல் இருந்து import செய்யவும்.",
-            checkLabel: "NetMod Windows-இல் Add / Import பொத்தான் பெயரைச் சரிபார்க்கவும்.",
             imageSrc: "/guide/windows-3.png",
             imageAlt: "NetMod Windows-இல் clipboard import",
           },
           {
             title: "சுயவிவரத்தைத் தேர்ந்தெடுக்கவும்",
             body: "NetMod-இல் இறக்குமதி செய்யப்பட்ட Binko சுயவிவரத்தைத் தேர்ந்தெடுக்கவும்.",
-            checkLabel: "NetMod Windows-இல் சுயவிவரத் தேர்வைச் சரிபார்க்கவும்.",
             imageSrc: "/guide/windows-4.png",
             imageAlt: "NetMod Windows-இல் சுயவிவரத் தேர்வு",
           },
           {
             title: "இணைக்கவும் (Connect)",
             body: "NetMod-இல் இணைப்பைத் தொடங்கி, Windows Firewall அனுமதி கேட்டால் அனுமதிக்கவும்.",
-            checkLabel: "NetMod Windows-இல் Connect / Start பொத்தான் பெயரைச் சரிபார்க்கவும்.",
             imageSrc: "/guide/windows-5.png",
             imageAlt: "NetMod Windows-இல் இணைப்பு",
           },
@@ -373,7 +357,6 @@ export const GUIDE_CONTENT: Record<GuideLang, GuideLangContent> = {
     placeholderLabel: "තිර රුව (Screenshot) තවමත් එක් කර නැත",
     tapToEnlargeLabel: "විශාල කිරීමට ඔබන්න",
     closeLabel: "වසන්න",
-    checkBadgeLabel: "NetMod හි නිවැරදි බොත්තම පරීක්ෂා කරන්න",
     usingBinkoTitle: "Binko භාවිතය",
     usingBinkoItems: [
       {
@@ -422,7 +405,7 @@ export const GUIDE_CONTENT: Record<GuideLang, GuideLangContent> = {
       {
         title: "සම්බන්ධතා සීමාව ඉක්මවා ඇත (Connection limit)",
         detail:
-          "ඔබේ සැලසුමට අවසර ඇත්තේ සම්බන්ධතා 1 ක් හෝ 2 ක් පමණි. නව උපාංගයක් සම්බන්ධ කිරීමට පෙර අනෙක් උපාංගය විසන්ධි කරන්න.",
+          "ඔබේ ඇණවුම අනුව එක් සම්බන්ධතාවයකට එකවර සම්බන්ධතා 1 ක්, 2 ක් හෝ 3 ක් පමණක් අවසර ඇත. නව උපාංගයක් සම්බන්ධ කිරීමට පෙර අනෙක් උපාංගය විසන්ධි කරන්න.",
       },
     ],
     platforms: {
@@ -449,21 +432,18 @@ export const GUIDE_CONTENT: Record<GuideLang, GuideLangContent> = {
           {
             title: "Clipboard හෝ QR මඟින් import කරන්න",
             body: "NetMod විවෘත කර add/import මෙනුවෙන් clipboard import හෝ QR scan තෝරන්න.",
-            checkLabel: "ඔබේ NetMod අනුවාදයේ '+' / import බොත්තමේ නම පරීක්ෂා කරන්න.",
             imageSrc: "/guide/android-3.png",
             imageAlt: "NetMod Android හි import කිරීම",
           },
           {
             title: "එක් කළ profile එක තෝරන්න",
             body: "NetMod ලැයිස්තුවෙන් අලුතින් එක් කළ Binko profile එක තෝරන්න.",
-            checkLabel: "NetMod අනුවාදයේ profile තේරීම පරීක්ෂා කරන්න.",
             imageSrc: "/guide/android-4.png",
             imageAlt: "NetMod Android හි profile තේරීම",
           },
           {
             title: "සම්බන්ධ වන්න (Connect)",
             body: "NetMod හි සම්බන්ධතාවය ආරම්භ කර Android VPN අවසරය ඉල්ලුවහොත් අනුමත කරන්න.",
-            checkLabel: "NetMod අනුවාදයේ Connect / Start බොත්තම පරීක්ෂා කරන්න.",
             imageSrc: "/guide/android-5.png",
             imageAlt: "NetMod Android හි VPN සම්බන්ධතාවය",
           },
@@ -499,21 +479,18 @@ export const GUIDE_CONTENT: Record<GuideLang, GuideLangContent> = {
           {
             title: "Clipboard වෙතින් import කරන්න",
             body: "NetMod Windows විවෘත කර add/import මෙනුවෙන් clipboard වෙතින් සබැඳිය import කරන්න.",
-            checkLabel: "NetMod Windows හි Add / Import බොත්තමේ නම පරීක්ෂා කරන්න.",
             imageSrc: "/guide/windows-3.png",
             imageAlt: "NetMod Windows හි clipboard import",
           },
           {
             title: "Profile එක තෝරන්න",
             body: "NetMod හි import කළ Binko profile එක තෝරන්න.",
-            checkLabel: "NetMod Windows හි profile තේරීම පරීක්ෂා කරන්න.",
             imageSrc: "/guide/windows-4.png",
             imageAlt: "NetMod Windows හි profile තේරීම",
           },
           {
             title: "සම්බන්ධ වන්න (Connect)",
             body: "NetMod හි සම්බන්ධතාවය ආරම්භ කර Windows Firewall අවසරය ඉල්ලුවහොත් අනුමත කරන්න.",
-            checkLabel: "NetMod Windows හි Connect / Start බොත්තම පරීක්ෂා කරන්න.",
             imageSrc: "/guide/windows-5.png",
             imageAlt: "NetMod Windows හි සම්බන්ධතාවය",
           },
